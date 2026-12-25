@@ -28,6 +28,8 @@ Acil;Yazıcı;192.0.2.11
 Morfoloji;;192.0.2.20
 ```
 
+Başlık satırı yazılmasa da olur. Cihaz adı yoksa IP ikinci sütuna yazılabilir: `Acil;192.0.2.10`
+
 `cihazlar.csv` ve kesinti kayıtları (`kesintiler.db`) depoya gönderilmez.
 
 ## Nasıl çalışır?
