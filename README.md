@@ -12,10 +12,12 @@ Görüntüdeki cihazlar ve IP adresleri örnektir.
 
 Python gerekmez.
 
-1. Hazır ZIP'i bir klasöre çıkarın ve `AgIzleme.exe` dosyasına çift tıklayın.
-2. Ayarları seçip **Başlat**'a basın. Panel kendi penceresinde açılır.
-3. Yeni birim eklemek için **Cihazlar** düğmesini kullanın.
+1. [Son sürümün](../../releases/latest) `AgIzleme.zip` dosyasını indirip bir klasöre çıkarın.
+2. `AgIzleme.exe` dosyasına çift tıklayın, birimlerin yanına IP adreslerini yazıp **Devam**'a basın.
+3. Ayarları seçip **Başlat**'a basın. Panel kendi penceresinde açılır.
 4. Departman bağlantısını **Kopyala** ile alıp diğer bilgisayarlarda açın.
+
+Listeyi sonradan **Cihazlar** düğmesinden değiştirebilirsiniz.
 
 Exe'yi klasöründen ayırmayın; yanındaki `_internal` klasörü ve `cihazlar.csv` ile birlikte çalışır.
 
@@ -39,22 +41,9 @@ Kaynak koddan çalıştırmak için Python 3.9 veya üstü gerekir. Windows'ta `
 
 Bildirimler yalnız programın çalıştığı bilgisayarda çıkar.
 
-## Hazır paket
-
-GitHub Actions her değişiklikte exe'yi üretip Python'suz ortamda dener ve `AgIzleme` adıyla saklar. `python3 paketle.py EXE_KLASORU`, bu exe'yi bilgisayardaki cihaz listesiyle birlikte `paket/AgIzleme.zip` dosyasına koyar. Paket gerçek IP adreslerini içerir, depoya girmez.
-
 ## Cihaz listesi
 
-Her satır bir cihazdır. Aynı bina adı birden çok satırda kullanılabilir.
-
-```
-bina;cihaz;ip
-Acil;Giriş switch;192.0.2.10
-Acil;Yazıcı;192.0.2.11
-Morfoloji;;192.0.2.20
-```
-
-Başlık satırı yazılmasa da olur. Cihaz adı yoksa IP ikinci sütuna yazılabilir: `Acil;192.0.2.10`
+Pencerede yazdığınız liste, programın yanındaki `cihazlar.csv` dosyasında durur. Aynı birimin birden çok cihazı varsa her biri ayrı satırdır.
 
 `cihazlar.csv` ve kesinti kayıtları (`kesintiler.db`) depoya gönderilmez.
 

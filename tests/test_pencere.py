@@ -38,7 +38,7 @@ class PencereTesti(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
         self.uygulama = Uygulama(self.klasor, yalniz_bu_bilgisayar=True)
         self.p = pencere.Pencere(self.uygulama, dict(ayarlar.VARSAYILAN))
-        self.addCleanup(self.p.kok.destroy)
+        self.addCleanup(lambda: self.p.kok.destroy())
         self.addCleanup(self.uygulama.durdur)
 
     def bekle(self, kosul, sn=30):
@@ -82,19 +82,17 @@ class PencereTesti(unittest.TestCase):
         self.bekle(lambda: self.p.baslik["text"] == "1 cihaz çalışmıyor")
         self.goruntu("2-bildirim")
         self.p.cihazlari_goster()
-        self.p.yeni["bina"].set("Kan Merkezi")
-        self.p.yeni["ip"].set("127.0.0.1")
-        self.p.cihaz_ekle()
-        self.assertEqual(self.p.hata["text"], "Bu IP listede var: Acil.")
-        self.p.yeni["ip"].set("127.0.0.2")
-        self.p.cihaz_ekle()
-        self.assertEqual(len(self.p.tablo.get_children()), 3)
-        self.goruntu("3-cihazlar")
-        self.p.tablo.selection_set("2")
-        with mock.patch.object(pencere.messagebox, "askokcancel", return_value=True):
-            self.p.cihaz_sil()
-        self.assertEqual(len(self.p.tablo.get_children()), 2)
-        self.p.durumu_goster()
+        yeni = self.p.satir_ekle("Kan Merkezi", "", "127.0.0.1")
+        self.p.cihazlari_kaydet()
+        self.assertEqual(self.p.hata["text"], "Kan Merkezi: bu IP Acil için yazılmış.")
+        yeni["ip"].set("127.0.0.2")
+        self.p.cihazlari_kaydet()
+        self.assertIsNotNone(self.p.cizgi)  # Kaydedince çalışma ekranına döner
+        self.bekle(lambda: len(self.uygulama.izleyici.ozet()["binalar"]) == 3)
+        self.p.cihazlari_goster()
+        self.p.satir_sil(self.p.satirlar[2])
+        self.p.cihazlari_kaydet()
+        self.assertEqual(len(self.p.listeyi_oku()[0]), 2)
 
         self.p.popup_tamam()
         self.assertIsNone(self.p.popup)
@@ -105,6 +103,28 @@ class PencereTesti(unittest.TestCase):
         self.yaz(aralik="60", popup=False)
         self.p.formu_gonder()
         self.assertEqual(self.uygulama.izleyici.aralik, 60)
+
+    def test_ilk_acilista_ip_sorulur(self):
+        (self.klasor / "cihazlar.csv").unlink()
+        self.p.kok.destroy()
+        self.p = pencere.Pencere(self.uygulama, dict(ayarlar.VARSAYILAN), hemen_basla=True)
+        self.assertFalse(self.uygulama.calisiyor)
+        self.assertEqual(len(self.p.satirlar), 9)
+        self.goruntu("0-ip-girisi")
+        self.p.cihazlari_kaydet()
+        self.assertIn("En az bir", self.p.hata["text"])
+        self.p.satirlar[0]["ip"].set("127.0.0.1")
+        for i in range(8):  # Enter sonraki IP kutusuna geçer, sonuncuda kaydeder
+            self.p.satirlar[i]["ip_kutusu"].focus_force()
+            self.p.kok.update()
+            self.p.sonraki_ip()
+        self.p.kok.update()
+        self.p.sonraki_ip()
+        self.assertEqual(self.p.baslik["text"], "İzlemeyi başlatın")
+        for i in range(20):
+            self.p.cihazlari_goster() if i == 0 else self.p.bos_satir()
+        self.goruntu("4-uzun-liste")
+        self.assertLessEqual(self.p.kaydirma.winfo_reqheight(), self.p.kok.winfo_screenheight() * 0.5 + 5)
 
 
 if __name__ == "__main__":

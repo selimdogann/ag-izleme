@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from izleme import ayarlar, gunluk
-from izleme.cihazlar import Cihaz, coz, ekle, kaydet
+from izleme.cihazlar import coz, dogrula, kaydet
 from izleme.izleyici import Izleyici, KesintiKaydi
 from izleme.ping import PingSonucu, ping_at, yorumla
 from izleme.sunucu import sunucu_kur
@@ -54,13 +54,13 @@ class ListeTesti(unittest.TestCase):
         self.assertEqual(coz(b"yer;adres\nAcil;192.0.2.5\n")[0], [])
         self.assertEqual(coz(b"")[0], [])
 
-    def test_ekle_ve_kaydet(self):
-        liste = [Cihaz("Acil", "", "192.0.2.5"), Cihaz("Dekanlık", "", "")]
-        for bina, ip in (("", "192.0.2.9"), ("X", "192.0.2.300"), ("X", "192.0.2.5")):
-            self.assertTrue(ekle(liste, bina, "", ip)[1])
-        liste, hata = ekle(liste, " Dekanlık ", "", " 192.0.2.6 ")
-        self.assertEqual((len(liste), liste[1].ip, hata), (2, "192.0.2.6", ""))  # Boş satır doldu
-        liste, _ = ekle(liste, "Kan; Merkezi", 'Yazıcı "1"', "192.0.2.7")
+    def test_pencereden_girilen_liste(self):
+        liste, hatalar = dogrula([(" Acil ", "", " 192.0.2.5"), ("", "", ""), ("Dekanlık", "", ""),
+                                  ("Kan; Merkezi", 'Yazıcı "1"', "192,0,2,7")])
+        self.assertEqual(hatalar, [])
+        self.assertEqual(liste, [("Acil", "", "192.0.2.5"), ("Dekanlık", "", ""), ("Kan; Merkezi", 'Yazıcı "1"', "192.0.2.7")])
+        _, hatalar = dogrula([("Acil", "", "192.0.2.5"), ("", "", "192.0.2.6"), ("X", "", "192.0.2.300"), ("Y", "", "192.0.2.5")])
+        self.assertEqual(len(hatalar), 3)
         with tempfile.TemporaryDirectory() as k:
             yol = Path(k) / "cihazlar.csv"
             kaydet(yol, liste[:1])
@@ -70,7 +70,8 @@ class ListeTesti(unittest.TestCase):
 
     def test_ornek_liste(self):
         cihazlar, uyarilar = coz((Path(__file__).parent.parent / "cihazlar.ornek.csv").read_bytes())
-        self.assertEqual((len(cihazlar), uyarilar), (8, []))
+        self.assertEqual((len(cihazlar), uyarilar), (9, []))
+        self.assertFalse(any(c.ip for c in cihazlar))
 
 
 class IzleyiciTesti(unittest.TestCase):

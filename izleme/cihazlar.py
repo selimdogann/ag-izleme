@@ -85,18 +85,21 @@ def kaydet(yol, cihazlar):
     os.replace(gecici, yol)  # Yarım yazılmış liste kalmasın
 
 
-def ekle(cihazlar, bina, ad, ip):
-    """Yeni cihazı ekler; (yeni liste, hata) döner."""
-    bina, ad, ip = (" ".join(m.split()) for m in (bina, ad, ip))
-    if not bina:
-        return cihazlar, "Birim adını yazın."
-    if not ip_mi(ip):
-        return cihazlar, "IP adresini 192.0.2.10 biçiminde yazın."
-    ayni = next((c for c in cihazlar if c.ip == ip), None)
-    if ayni:
-        return cihazlar, f"Bu IP listede var: {ayni.bina}."
-    # Aynı birimin IP'si boş bekleyen satırı varsa onu doldur.
-    for i, c in enumerate(cihazlar):
-        if c.bina == bina and not c.ip and c.ad in ("", ad):
-            return cihazlar[:i] + [Cihaz(bina, ad, ip)] + cihazlar[i + 1:], ""
-    return cihazlar + [Cihaz(bina, ad, ip)], ""
+def dogrula(satirlar):
+    """Pencerede yazılan (birim, cihaz, ip) satırlarını (cihazlar, hatalar) ikilisine çevirir."""
+    cihazlar, hatalar, sahibi = [], [], {}
+    for bina, ad, ip in satirlar:
+        bina, ad = (" ".join(m.split()) for m in (bina, ad))
+        ip = "".join(ip.split()).replace(",", ".")
+        if not (bina or ad or ip):
+            continue
+        if not bina:
+            hatalar.append(f"{ip or ad} için birim adını yazın.")
+        elif ip and not ip_mi(ip):
+            hatalar.append(f"{bina}: IP adresi 192.0.2.10 biçiminde olmalı.")
+        elif ip in sahibi:
+            hatalar.append(f"{bina}: bu IP {sahibi[ip]} için yazılmış.")
+        if ip:
+            sahibi.setdefault(ip, bina)
+        cihazlar.append(Cihaz(bina, ad, ip))
+    return cihazlar, hatalar
