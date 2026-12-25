@@ -3,20 +3,34 @@
 import sqlite3
 import threading
 import time
-import traceback
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple, Optional
 
-from .cihazlar import coz
+from .cihazlar import Cihaz, coz
+from .gunluk import log
 from .ping import ping_at
 
 CALISIYOR, CALISMIYOR, BEKLENIYOR, IP_YOK = "calisiyor", "calismiyor", "bekleniyor", "ip_yok"
+
+
+class Olay(NamedTuple):
+    """Kullanıcıya bildirilecek olay. bitti boşsa arıza, doluysa düzelme."""
+
+    cihaz: Cihaz
+    basladi: float
+    bitti: Optional[float] = None
+
+
+def gorunen_ad(cihaz):
+    return f"{cihaz.bina}, {cihaz.ad}" if cihaz.ad else cihaz.bina
 
 
 class KesintiKaydi:
     """Kesintileri SQLite dosyasında saklar; program kapansa da silinmez."""
 
     def __init__(self, yol):
-        self.db = sqlite3.connect(str(yol), check_same_thread=False)
+        self.yol = str(yol)
+        self.db = sqlite3.connect(self.yol, check_same_thread=False)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS kesintiler ("
             "id INTEGER PRIMARY KEY, ip TEXT NOT NULL, bina TEXT, cihaz TEXT,"
@@ -44,6 +58,19 @@ class KesintiKaydi:
                 "UPDATE kesintiler SET bitti = ? WHERE ip = ? AND bitti IS NULL", (zaman, ip)
             )
 
+    def hepsi(self):
+        """Rapor için bütün kesintiler, yeniden eskiye. İzlemeyi bekletmesin diye ayrı bağlantı açar."""
+        db = sqlite3.connect(self.yol)
+        try:
+            return db.execute(
+                "SELECT bina, cihaz, ip, basladi, bitti FROM kesintiler ORDER BY basladi DESC"
+            ).fetchall()
+        finally:
+            db.close()
+
+    def kapat(self):
+        self.db.close()
+
 
 class CihazDurumu:
     def __init__(self, son_kesinti):
@@ -52,14 +79,19 @@ class CihazDurumu:
         self.cevapsiz = 0
         self.ilk_cevapsiz = None
         self.son_kesinti = son_kesinti
+        self.bildirildi = False
 
 
 class Izleyici:
-    def __init__(self, liste_yolu, kayit, aralik=15, esik=3, ping=ping_at, saat=time.time):
+    def __init__(self, liste_yolu, kayit, aralik=15, esik=3, ping=ping_at, saat=time.time,
+                 bildirim_dk=0, bildir=lambda olay: None):
         self.liste_yolu = liste_yolu
         self.kayit = kayit
         self.aralik = aralik  # İki tur arasındaki saniye
         self.esik = esik      # Kaç cevapsız ping "çalışmıyor" sayılır
+        self.bildirim_dk = bildirim_dk  # Arıza bu kadar dakika sürünce haber verilir
+        self.bildir = bildir
+        self.dur = threading.Event()
         self.ping = ping
         self.saat = saat
         self.kilit = threading.Lock()  # Web sunucusu yarım güncellenmiş veri okumasın
@@ -102,16 +134,27 @@ class Izleyici:
             if suren:
                 self.kayit.bitir(cihaz.ip, simdi)
                 d.son_kesinti = (d.son_kesinti[0], simdi)
+                log.info("%s (%s) yeniden çalışıyor.", gorunen_ad(cihaz), cihaz.ip)
+                if d.bildirildi:
+                    self.bildir(Olay(cihaz, *d.son_kesinti))
+            d.bildirildi = False
             return
         d.cevapsiz += 1
         d.sure_ms = None
         if d.ilk_cevapsiz is None:
             d.ilk_cevapsiz = simdi
-        if d.cevapsiz >= self.esik and d.durum != CALISMIYOR:
+        if d.cevapsiz < self.esik:
+            log.info("%s (%s) %s. ping'e cevap vermedi.", gorunen_ad(cihaz), cihaz.ip, d.cevapsiz)
+        elif d.durum != CALISMIYOR:
             d.durum = CALISMIYOR
+            log.info("%s (%s) çalışmıyor.", gorunen_ad(cihaz), cihaz.ip)
             if not suren:
                 self.kayit.baslat(cihaz, d.ilk_cevapsiz)
                 d.son_kesinti = (d.ilk_cevapsiz, None)
+        if (d.durum == CALISMIYOR and not d.bildirildi
+                and simdi - d.son_kesinti[0] >= self.bildirim_dk * 60):
+            d.bildirildi = True
+            self.bildir(Olay(cihaz, d.son_kesinti[0]))
 
     def tur(self, havuz):
         """Bütün cihazlara aynı anda bir kez ping atar."""
@@ -136,14 +179,14 @@ class Izleyici:
 
     def surekli_calis(self):
         with ThreadPoolExecutor(max_workers=32) as havuz:
-            while True:
+            while not self.dur.is_set():
                 basla = time.monotonic()
                 try:
                     self.tur(havuz)
                 except Exception:
                     # Tek bir turun hatası izlemeyi durdurmasın; sayfa verinin eskidiğini gösterir.
-                    traceback.print_exc()
-                time.sleep(max(1, self.aralik - (time.monotonic() - basla)))
+                    log.exception("Ping turu tamamlanamadı.")
+                self.dur.wait(max(1, self.aralik - (time.monotonic() - basla)))
 
     # --- Web sayfasına verilen özet ---
 

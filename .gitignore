@@ -1,7 +1,13 @@
 # Gerçek IP listesi ve kesinti kayıtları depoya girmez
 cihazlar.csv
+cihazlar.*.csv
+!cihazlar.ornek.csv
+paket/
 *.db
 *.db-journal
+ayarlar.json
+kesinti-raporu.csv
+logs/
 
 .env
 *.key

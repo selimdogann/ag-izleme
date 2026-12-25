@@ -5,31 +5,61 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  PYTHONUTF8: "1"
 jobs:
-  test:
+  testler:
     runs-on: windows-latest
-    env:
-      PYTHONUTF8: "1"
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: mkdir ekran
       - name: Testler
+        env:
+          EKRAN_KLASORU: ekran
         run: py -3 -m unittest discover -s tests -t . -v
-      - name: baslat.bat ile programı aç ve sayfayı iste
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pencere-goruntuleri
+          path: ekran
+          retention-days: 3
+  program:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: baslat.bat ile programı aç, paneli ve durumu kontrol et
         shell: pwsh
         run: |
-          Set-Content cihazlar.csv "bina;cihaz;ip`nAcil;;127.0.0.1`nMorfoloji;;192.0.2.1" -Encoding utf8
-          $p = Start-Process cmd -ArgumentList '/c','baslat.bat --aralik 2' -PassThru -RedirectStandardOutput cikti.txt -RedirectStandardError hata.txt
+          mkdir ekran | Out-Null
+          Set-Content cihazlar.csv "Acil;127.0.0.1`nMorfoloji;192.0.2.1" -Encoding utf8
+          cmd /c "baslat.bat --sormadan --aralik 5"
           $v = $null
-          foreach ($i in 1..40) {
+          foreach ($i in 1..50) {
             Start-Sleep 1
             try { $v = Invoke-RestMethod http://localhost:8080/api/durum -TimeoutSec 3 } catch { continue }
             if ($v.binalar[1].cihazlar[0].durum -eq 'calismiyor') { break }
           }
-          Get-Content cikti.txt, hata.txt
-          $v | ConvertTo-Json -Depth 6
-          taskkill /T /F /PID $p.Id
+          Start-Sleep 6
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $e = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object System.Drawing.Bitmap $e.Width, $e.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $b.Save("$PWD\ekran\program.png")
+          Get-Content logs\izleme.log
+          Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle
           if ($v.binalar[0].cihazlar[0].durum -ne 'calisiyor') { throw 'Acil çalışıyor görünmeliydi' }
           if ($v.binalar[1].cihazlar[0].durum -ne 'calismiyor') { throw 'Morfoloji çalışmıyor görünmeliydi' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: program-goruntusu
+          path: ekran
+          retention-days: 3

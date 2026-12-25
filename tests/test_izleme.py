@@ -7,10 +7,12 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from izleme.cihazlar import coz
+from izleme import ayarlar, gunluk
+from izleme.cihazlar import Cihaz, coz, ekle, kaydet
 from izleme.izleyici import Izleyici, KesintiKaydi
 from izleme.ping import PingSonucu, ping_at, yorumla
 from izleme.sunucu import sunucu_kur
+from izleme.uygulama import PortDolu, Uygulama
 
 VAR, YOK = PingSonucu(True, 2.0), PingSonucu(False)
 
@@ -51,6 +53,20 @@ class ListeTesti(unittest.TestCase):
     def test_taninmayan_baslik(self):
         self.assertEqual(coz(b"yer;adres\nAcil;192.0.2.5\n")[0], [])
         self.assertEqual(coz(b"")[0], [])
+
+    def test_ekle_ve_kaydet(self):
+        liste = [Cihaz("Acil", "", "192.0.2.5"), Cihaz("Dekanlık", "", "")]
+        for bina, ip in (("", "192.0.2.9"), ("X", "192.0.2.300"), ("X", "192.0.2.5")):
+            self.assertTrue(ekle(liste, bina, "", ip)[1])
+        liste, hata = ekle(liste, " Dekanlık ", "", " 192.0.2.6 ")
+        self.assertEqual((len(liste), liste[1].ip, hata), (2, "192.0.2.6", ""))  # Boş satır doldu
+        liste, _ = ekle(liste, "Kan; Merkezi", 'Yazıcı "1"', "192.0.2.7")
+        with tempfile.TemporaryDirectory() as k:
+            yol = Path(k) / "cihazlar.csv"
+            kaydet(yol, liste[:1])
+            kaydet(yol, liste)
+            self.assertEqual(coz(yol.read_bytes()), (liste, []))
+            self.assertEqual(coz((Path(k) / "cihazlar.yedek.csv").read_bytes())[0], liste[:1])
 
     def test_ornek_liste(self):
         cihazlar, uyarilar = coz((Path(__file__).parent.parent / "cihazlar.ornek.csv").read_bytes())
@@ -124,6 +140,24 @@ class IzleyiciTesti(unittest.TestCase):
         self.assertEqual(self.tur(VAR)["durum"], "calisiyor")
         self.assertIn("okunamadı", self.izleyici.ozet()["uyarilar"][0])
 
+    def test_bildirim_esik_dolunca_bir_kez_gider(self):
+        olaylar = []
+        self.izleyici.bildirim_dk, self.izleyici.bildir = 1, olaylar.append
+        self.tur(VAR)
+        self.tur(YOK, 6)  # İlk kayıptan 50 saniye sonra
+        self.assertEqual(olaylar, [])
+        self.tur(YOK, 5)
+        self.assertEqual([(o.cihaz.bina, o.basladi, o.bitti) for o in olaylar], [("Acil", 1020, None)])
+        self.tur(VAR, 2)
+        self.assertEqual([(o.basladi, o.bitti) for o in olaylar[1:]], [(1020, 1130)])
+
+    def test_esikten_kisa_kesinti_bildirilmez(self):
+        olaylar = []
+        self.izleyici.bildirim_dk, self.izleyici.bildir = 5, olaylar.append
+        self.tur(YOK, 4)
+        self.tur(VAR)
+        self.assertEqual(olaylar, [])
+
     def test_sunucu(self):
         self.tur(VAR)
         sunucu = sunucu_kur(self.izleyici, "127.0.0.1", 0)
@@ -139,6 +173,58 @@ class IzleyiciTesti(unittest.TestCase):
             urllib.request.urlopen(kok + "/../cihazlar.csv")
         self.assertEqual(hata.exception.code, 404)
         hata.exception.close()
+
+
+class AyarTesti(unittest.TestCase):
+    def setUp(self):
+        klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(klasor.cleanup)
+        self.klasor = Path(klasor.name)
+
+    def test_dogrulama(self):
+        ayar, hatalar = ayarlar.dogrula({**ayarlar.VARSAYILAN, "aralik": " 30 ", "popup": False})
+        self.assertEqual((ayar["aralik"], ayar["popup"], hatalar), (30, False, []))
+        for bozuk in ("", "abc", "2", "1.5", "99999"):
+            self.assertEqual(len(ayarlar.dogrula({"aralik": bozuk})[1]), 1, bozuk)
+
+    def test_kaydet_oku_ve_bozuk_dosya(self):
+        yol = self.klasor / "ayarlar.json"
+        self.assertEqual(ayarlar.oku(yol), ayarlar.VARSAYILAN)
+        ayarlar.yaz(yol, {**ayarlar.VARSAYILAN, "log_mb": 3})
+        self.assertEqual(ayarlar.oku(yol)["log_mb"], 3)
+        for bozuk in ("{", "[]", '{"aralik": "x"}'):
+            yol.write_text(bozuk, encoding="utf-8")
+            self.assertEqual(ayarlar.oku(yol), ayarlar.VARSAYILAN)
+
+    def test_log_siniri_asilmaz(self):
+        yol = self.klasor / "logs" / "izleme.log"
+        yol.parent.mkdir()
+        yol.write_bytes(b"eski satir\n" * 300_000)  # Sınır küçültülmeden önceki büyük dosya
+        gunluk.ac(yol, 1)
+        self.addCleanup(gunluk.kapat)
+        for _ in range(3000):
+            gunluk.log.info("x" * 1000)
+        self.assertLessEqual(sum(d.stat().st_size for d in yol.parent.iterdir()), 1024 * 1024)
+
+    def test_baslat_durdur_rapor(self):
+        (self.klasor / "cihazlar.csv").write_text("Acil;127.0.0.1\n", encoding="utf-8")
+        u = Uygulama(self.klasor, yalniz_bu_bilgisayar=True)
+        self.addCleanup(u.durdur)
+        ayar = {**ayarlar.VARSAYILAN, "port": 18080}
+        u.baslat(ayar)
+        u.baslat(ayar)  # Ayar değişince aynı portta yeniden başlayabilmeli
+        with urllib.request.urlopen(u.adres + "/api/durum") as c:
+            self.assertEqual(json.load(c)["aralik"], 15)
+        kayit = KesintiKaydi(self.klasor / "kesintiler.db")
+        kayit.baslat(coz(b"Acil;127.0.0.1")[0][0], 1000)
+        kayit.bitir("127.0.0.1", 1600)
+        kayit.kapat()
+        satirlar = u.rapor_yaz().read_text(encoding="utf-8-sig").splitlines()
+        self.assertTrue(satirlar[1].startswith("Acil;;127.0.0.1;") and satirlar[1].endswith(";10"))
+        ikinci = Uygulama(self.klasor, yalniz_bu_bilgisayar=True)
+        with self.assertRaises(PortDolu):
+            ikinci.baslat(ayar)
+        self.assertFalse(ikinci.calisiyor)
 
 
 if __name__ == "__main__":
