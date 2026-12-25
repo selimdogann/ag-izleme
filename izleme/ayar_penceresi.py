@@ -74,7 +74,7 @@ class AyarPenceresi:
         self.mesaj_yaz(c.uyarilar)
 
     def mesaj_yaz(self, satirlar, renk=KIRMIZI):
-        self.mesaj.configure(text="\n".join(satirlar[:4]), fg=renk)
+        self.mesaj.configure(text="\n".join(satirlar[:2]), fg=renk)
 
     def girilen(self):
         return ([(x["bina"].get(), x["ad"].get(), x["ip"].get(), x["izle"].get()) for x in self.satirlar],
@@ -156,7 +156,7 @@ class AyarPenceresi:
     def boyutla(self):
         self.kok.update_idletasks()
         en, boy = self.tablo.winfo_reqwidth(), self.tablo.winfo_reqheight()
-        en_cok = int(self.kok.winfo_screenheight() * 0.5)
+        en_cok = int(self.kok.winfo_screenheight() * 0.46)
         self.kaydirma.configure(width=en, height=min(boy, en_cok), scrollregion=(0, 0, en, boy))
         if boy > en_cok:
             self.cubuk.pack(side="left", fill="y", padx=(8, 0))

@@ -62,7 +62,7 @@ class Pencere:
                 # Ayrı profil: pencere kapanınca süreç de biter, program bunu görüp kapanır.
                 self.surec = subprocess.Popen(
                     [str(program), f"--app={self.adres}", f"--user-data-dir={self.profil}", "--no-first-run",
-                     "--no-default-browser-check", "--disable-background-mode", "--window-size=1280,820",
+                     "--no-default-browser-check", "--disable-background-mode", "--start-maximized",
                      "--disable-background-timer-throttling", "--disable-features=Translate,IntensiveWakeUpThrottling"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
