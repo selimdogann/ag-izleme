@@ -4,76 +4,142 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ağ durumu</title>
-<link rel="icon" href="data:,">
+<link rel="icon" id="simge" href="data:,">
 <style>
-  /* Tabela görünümü: çalışan binalar sakin, çalışmayanlar uzaktan seçilir. */
+  /* Merkezi hasta monitörü: her bina bir satır. Çalışan bina kalp ritmi, çalışmayan düz çizgi. */
   :root {
-    --zemin: #dfe7ec;
-    --yazi: #14262f;
-    --soluk: #48606c;
-    --yesil-zemin: #bfe3cd;
-    --yesil-yazi: #0a452b;
-    --kirmizi: #b20f22;
-    --bos: #edf2f4;
+    --zemin: #eaf2f1;
+    --bant: #0c4f4b;
+    --bant-soluk: #b9d8d4;
+    --panel: #fff;
+    --yazi: #12302e;
+    --soluk: #54706e;
+    --cizgi: #d9e6e4;
+    --yesil: #008a5e;
+    --yesil-yazi: #00694a;
+    --kirmizi: #c8102e;
+    --kirmizi-zemin: #fdeaec;
+    --kenar: clamp(16px, 3vw, 44px);
+    --ritim: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 64'%3E%3Cpath d='M0 40H46C50 40 52 33 57 33S64 40 68 40H82L86 45L93 8L101 56L106 40H120C127 40 129 29 137 29S147 40 154 40H200' fill='none' stroke='%23000' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E");
     color-scheme: light;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    padding: clamp(20px, 3.5vw, 52px);
     background: var(--zemin);
     color: var(--yazi);
     /* Hastane ağında internet olmayabilir: yalnız bilgisayarda bulunan yazı tipleri. */
-    font: 17px/1.4 Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+    font: 17px/1.35 Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
   }
-  header { margin-bottom: clamp(24px, 3vw, 40px); }
-  h1 { margin: 0; font-size: clamp(34px, 5vw, 68px); line-height: 1.05; font-weight: 600; text-wrap: balance; }
-  #alt { margin: 10px 0 0; color: var(--soluk); font-size: 19px; }
-  #uyarilar { margin: 20px 0 0; padding: 0; list-style: none; max-width: 75ch; }
-  #uyarilar li { padding: 10px 14px; margin-bottom: 6px; background: #ffe08a; color: #3d2c00; }
 
-  #binalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; align-items: start; }
-  .bina { background: var(--bos); color: var(--soluk); border-radius: 6px; overflow: hidden; transition: background-color .3s; }
-  .bina.calisiyor { background: var(--yesil-zemin); color: var(--yesil-yazi); }
-  .bina.calismiyor { background: var(--kirmizi); color: #fff; }
-  .bina > button {
-    display: flex; flex-direction: column; justify-content: space-between; gap: 22px;
-    width: 100%; min-height: 148px; padding: 18px 20px;
-    border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  header { background: var(--bant); color: #fff; padding: 20px var(--kenar); }
+  .ust { display: flex; align-items: center; gap: 18px; }
+  .ust > svg { flex: none; width: 46px; height: 46px; }
+  .ust > div { flex: 1; min-width: 0; }
+  h1 { margin: 0; font-size: clamp(25px, 2.7vw, 38px); line-height: 1.1; font-weight: 600; text-wrap: balance; }
+  #alt { margin: 4px 0 0; color: var(--bant-soluk); }
+  #durdur {
+    flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: 0; border-radius: 50%; background: none; color: var(--bant-soluk); cursor: pointer; transition: background-color .15s, color .15s;
   }
-  .bina > button:focus-visible { outline: 3px solid currentColor; outline-offset: -7px; border-radius: 6px; }
-  .bina h2 { margin: 0; font-size: 27px; line-height: 1.12; font-weight: 600; }
-  .durum { display: flex; align-items: center; gap: 10px; font-size: 18px; }
-  .durum svg { flex: none; width: 24px; height: 24px; }
-  .ayrinti { margin: 0; padding: 0 20px 10px; list-style: none; }
-  .ayrinti li { padding: 10px 0; border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
-  .satir { display: flex; justify-content: space-between; gap: 14px; }
-  .satir span:first-child { overflow-wrap: anywhere; }
-  .satir span:last-child { white-space: nowrap; }
-  .ek { font-size: 15px; }
+  #durdur:hover { background: rgb(255 255 255 / .12); color: #fff; }
+  #durdur svg { width: 22px; height: 22px; }
 
-  /* Veri eskiyse renkler güncel durum gibi görünmesin. */
-  body.eski #binalar { filter: grayscale(1); opacity: .55; }
+  main { padding: 20px var(--kenar) 28px; }
+  #uyarilar { margin: 0; padding: 0; list-style: none; }
+  #uyarilar li { padding: 11px 16px; margin-bottom: 10px; border-radius: 6px; background: #ffe9ad; color: #463300; }
+  #binalar { background: var(--panel); border-radius: 10px; overflow: hidden; }
+
+  .bina + .bina { border-top: 1px solid var(--cizgi); }
+  .bina h2 { margin: 0; font: inherit; }
+  .bina button {
+    display: grid; grid-template-columns: minmax(170px, 250px) minmax(0, 1fr) 236px 20px; align-items: center; column-gap: 22px;
+    /* Bütün binalar kaydırmadan sığsın: satır yüksekliği ekrana göre ayarlanır. */
+    width: 100%; height: clamp(54px, calc((100vh - 150px) / var(--satir, 8)), 96px); padding: 0 20px 0 22px;
+    border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s;
+  }
+  .bina button:hover { background: #f4f9f8; }
+  .ad { font-size: 21px; line-height: 1.15; font-weight: 600; }
+  .durum { color: var(--soluk); font-weight: 600; }
+  .durum small { display: block; font-size: 15px; font-weight: 400; }
+  .ok { width: 20px; height: 20px; color: var(--soluk); transition: transform .2s; }
+  [aria-expanded="true"] .ok { transform: rotate(180deg); }
+
+  /* EKG alanı: altta çizgi, üstünde tarama boşluğu, en üstte EKG kâğıdının kareleri. */
+  .iz { --alan: var(--panel); position: relative; align-self: stretch; overflow: hidden; }
+  .cizgi { position: absolute; inset: 0; margin: auto 0; height: min(100% - 10px, 64px); }
+  .calisiyor .cizgi {
+    background: var(--yesil);
+    -webkit-mask: var(--ritim) 0 50% / auto 100% repeat-x; mask: var(--ritim) 0 50% / auto 100% repeat-x;
+  }
+  .calismiyor .cizgi { height: 3px; background: var(--kirmizi); }
+  .bekleniyor .cizgi { height: 2px; background: repeating-linear-gradient(90deg, #a9bfbc 0 8px, transparent 8px 16px); }
+  .tarama { position: absolute; inset: 0; animation: tara 7s linear infinite; }
+  .tarama::after { content: ""; position: absolute; inset: 0 -120px 0 auto; width: 120px; background: linear-gradient(90deg, var(--alan) 35%, transparent); }
+  .bina:not(.calisiyor) .tarama { visibility: hidden; }
+  @keyframes tara { from { transform: translateX(calc(-100% - 120px)); } to { transform: translateX(0); } }
+  .iz::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgb(12 79 75 / .09) 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(rgb(12 79 75 / .09) 1px, transparent 1px) 0 50% / 20px 20px;
+  }
+
+  .calisiyor .durum { color: var(--yesil-yazi); }
+  .calismiyor { background: var(--kirmizi-zemin); }
+  .calismiyor button:hover { background: #fbdde1; }
+  .calismiyor .durum { color: #a50d26; }
+
+  .ayrinti { margin: 0; padding: 2px 62px 14px 22px; list-style: none; }
+  .ayrinti li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid rgb(12 79 75 / .16); }
+  .ayrinti svg { width: 30px; height: 20px; color: var(--soluk); }
+  .ayrinti .d-calisiyor svg { color: var(--yesil); }
+  .ayrinti .d-calismiyor svg { color: var(--kirmizi); }
+  .ayrinti small { display: block; font-size: 15px; color: var(--soluk); }
+  .ayrinti li > span { overflow-wrap: anywhere; }
+  .ayrinti li > span:last-child { text-align: right; }
+
+  :focus-visible { outline: 3px solid #0b7a72; outline-offset: -3px; }
+  header :focus-visible { outline-color: #fff; }
   [hidden] { display: none !important; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* Veri eskiyse ritim durur ve renkler söner; eski bilgi canlı gibi görünmesin. */
+  body.eski #binalar { filter: grayscale(1); opacity: .6; }
+  body.eski .tarama, body.durgun .tarama { animation-play-state: paused; visibility: hidden; }
+
+  @media (max-width: 860px) {
+    .bina button { grid-template-columns: minmax(0, 1fr) auto 20px; grid-template-rows: auto 48px; height: auto; padding: 12px 16px; gap: 8px 14px; }
+    .iz { grid-area: 2 / 1 / 3 / -1; }
+    .durum { text-align: right; max-width: 170px; }
+    .ayrinti { padding-inline: 16px; }
+  }
+  @media (max-width: 480px) { .ust > svg { display: none; } .ad { font-size: 19px; } }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    .tarama { animation: none; visibility: hidden; }
+    #durdur { display: none; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="baslik" aria-live="polite">Kontrol ediliyor</h1>
-  <p id="alt"></p>
-  <ul id="uyarilar"></ul>
+  <div class="ust">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 23A11 11 0 0 1 6 17.5C6 11 10.5 7 15.5 7c3.8 0 6.8 2 8.5 5.2C25.7 9 28.7 7 32.5 7 37.5 7 42 11 42 17.5c0 2-.5 3.8-1.500 5.500M11 31c3.5 4 8 7.500 13 11 5-3.5 9.500-7 13-11"/><path d="M4 27h12l3-6 5 12 4-9 2 3h14"/></svg>
+    <div>
+      <h1 id="baslik" role="status">Kontrol ediliyor</h1>
+      <p id="alt"></p>
+    </div>
+    <button id="durdur" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button>
+  </div>
 </header>
-<main id="binalar"></main>
+<main>
+  <ul id="uyarilar"></ul>
+  <div id="binalar"></div>
+</main>
 
 <script>
 const YENILEME_MS = 5000;
-const SEKIL = {
-  calisiyor: "M5 12.5l4.5 4.5L19 7.5",
-  calismiyor: "M6 6l12 12M18 6L6 18",
-  bekleniyor: "M12 6v6l4 3",
-  ip_yok: "M6 12h12",
-};
+const SVG = (yol, kutu, sinif = "") => `<svg class="${sinif}" viewBox="${kutu}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yol}"/></svg>`;
+const RITIM = "M1 11h7l2-3 3 9 4-15 3 11 2-2h7", DUZ = "M1 11h28", BOS = "M1 11h1M10 11h1M19 11h1M28 11h1";
+const ISARET = { calisiyor: RITIM, calismiyor: DUZ, bekleniyor: BOS, ip_yok: BOS };
 const el = id => document.getElementById(id);
 const kartlar = new Map();   // Kartlar yeniden kurulmaz; açık ayrıntı yenilemede kapanmasın
 let sonVeri = null, alinan = 0;
@@ -107,41 +173,70 @@ function binaDurumu(cihazlar) {
 }
 
 function kartKur(ad) {
-  const kart = yeni("section");
-  const dugme = yeni("button");
+  const kart = yeni("section"), baslik = yeni("h2"), dugme = yeni("button");
   dugme.type = "button";
   dugme.setAttribute("aria-expanded", "false");
-  const durum = yeni("span", "durum");
-  durum.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span>';
-  dugme.append(yeni("h2", "", ad), durum);
+  const iz = yeni("span", "iz"), durum = yeni("span", "durum"), metin = yeni("span"), ek = yeni("small");
+  iz.append(yeni("span", "cizgi"), yeni("span", "tarama"));
+  durum.append(metin, ek);
+  dugme.append(yeni("span", "ad", ad), iz, durum);
+  dugme.insertAdjacentHTML("beforeend", SVG("M6 9l6 6 6-6", "0 0 24 24", "ok"));
+  baslik.append(dugme);
   const ayrinti = yeni("ul", "ayrinti");
   ayrinti.hidden = true;
   dugme.onclick = () => {
     ayrinti.hidden = !ayrinti.hidden;
     dugme.setAttribute("aria-expanded", String(!ayrinti.hidden));
   };
-  kart.append(dugme, ayrinti);
-  return { kart, ayrinti, sekil: durum.querySelector("path"), metin: durum.querySelector("span") };
+  kart.append(baslik, ayrinti);
+  return { kart, ayrinti, metin, ek };
+}
+
+// En uzun süren kesintinin süresi; ayrıntı açılmadan da görünür.
+function kesintiSuresi(cihazlar, simdi) {
+  const baslangic = cihazlar.filter(c => c.durum === "calismiyor" && c.son_kesinti).map(c => c.son_kesinti[0]);
+  return baslangic.length ? `${sure(simdi - Math.min(...baslangic))} oldu` : "";
 }
 
 function cihazSatiri(c, simdi) {
-  const li = yeni("li");
+  const li = yeni("li", `d-${c.durum}`);
+  li.innerHTML = SVG(ISARET[c.durum], "0 0 30 20");
   const cevap = {
     calisiyor: c.sure_ms === null ? "Çalışıyor" : `${c.sure_ms < 1 ? "<1" : Math.round(c.sure_ms)} ms`,
     calismiyor: "Cevap yok", bekleniyor: "Kontrol ediliyor", ip_yok: "IP girilmedi",
   }[c.durum];
-  const ust = yeni("div", "satir");
-  ust.append(yeni("span", "", c.ad || c.ip || "Adsız cihaz"), yeni("span", "", cevap));
-  li.append(ust);
-  if (c.ad && c.ip) li.append(yeni("div", "ek", c.ip));
+  const sol = yeni("span", "", c.ad || c.ip || "Adsız cihaz"), sag = yeni("span", "", cevap);
+  if (c.ad && c.ip) sol.append(yeni("small", "", c.ip));
   if (c.son_kesinti) {
     const [basladi, bitti] = c.son_kesinti;
-    li.append(yeni("div", "ek", bitti === null
-      ? `Kesinti: ${tarih(basladi)}, ${sure(simdi - basladi)} oldu`
-      : `Son kesinti: ${tarih(basladi)}, ${sure(bitti - basladi)} sürdü`));
+    sag.append(yeni("small", "", bitti === null
+      ? `Başlangıç ${tarih(basladi)}`
+      : `Son kesinti ${tarih(basladi)}, ${sure(bitti - basladi)}`));
   }
+  li.append(sol, sag);
   return li;
 }
+
+// Sekmenin simgesi de durumu gösterir.
+let sonSimge = "";
+function simgeCiz(renk, yol) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -5 32 32"><path d="${yol}" fill="none" stroke="${renk}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if (svg !== sonSimge) el("simge").href = "data:image/svg+xml," + encodeURIComponent(sonSimge = svg);
+}
+
+// Hareket düğmesi: seçim bu tarayıcıda hatırlanır.
+function hareket(durgun) {
+  document.body.classList.toggle("durgun", durgun);
+  const ad = durgun ? "Hareketi başlat" : "Hareketi durdur";
+  el("durdur").setAttribute("aria-label", ad);
+  el("durdur").title = ad;
+  el("durdur").querySelector("path").setAttribute("d", durgun ? "M8 5l11 7-11 7z" : "M8 5v14M16 5v14");
+  try { localStorage.setItem("durgun", durgun ? "1" : ""); } catch { /* Kayıt kapalıysa yalnız bu açılışta geçerli. */ }
+}
+let kayitli = "";
+try { kayitli = localStorage.getItem("durgun"); } catch {}
+hareket(kayitli === "1");
+el("durdur").onclick = () => hareket(!document.body.classList.contains("durgun"));
 
 function ciz() {
   const baglantiYok = Date.now() - alinan > YENILEME_MS * 3;
@@ -170,6 +265,8 @@ function ciz() {
   el("alt").textContent = alt;
   document.title = eski ? "Güncel değil, ağ durumu" : kapali ? `(${kapali}) çalışmıyor, ağ durumu` : "Ağ durumu";
   document.body.classList.toggle("eski", eski);
+  simgeCiz(eski ? "#7b8f8d" : kapali ? "#c8102e" : "#008a5e", eski || kapali ? DUZ : RITIM);
+  el("binalar").style.setProperty("--satir", v.binalar.length || 1);
   el("uyarilar").replaceChildren(...uyarilar.map(u => yeni("li", "", u)));
 
   const adlar = new Set(v.binalar.map(b => b.ad));
@@ -180,8 +277,8 @@ function ciz() {
     if (el("binalar").children[sira] !== k.kart) el("binalar").insertBefore(k.kart, el("binalar").children[sira] || null);
     const [durum, metin] = binaDurumu(b.cihazlar);
     k.kart.className = `bina ${durum}`;
-    k.sekil.setAttribute("d", SEKIL[durum]);
     k.metin.textContent = metin;
+    k.ek.textContent = kesintiSuresi(b.cihazlar, v.simdi);
     // Çalışmayan cihazlar listenin başında durur.
     const sirali = [...b.cihazlar].sort((x, y) => (y.durum === "calismiyor") - (x.durum === "calismiyor"));
     k.ayrinti.replaceChildren(...sirali.map(c => cihazSatiri(c, v.simdi)));
