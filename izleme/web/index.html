@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ağ durumu</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Tabela görünümü: çalışan binalar sakin, çalışmayanlar uzaktan seçilir. */
+  :root {
+    --zemin: #dfe7ec;
+    --yazi: #14262f;
+    --soluk: #48606c;
+    --yesil-zemin: #bfe3cd;
+    --yesil-yazi: #0a452b;
+    --kirmizi: #b20f22;
+    --bos: #edf2f4;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: clamp(20px, 3.5vw, 52px);
+    background: var(--zemin);
+    color: var(--yazi);
+    /* Hastane ağında internet olmayabilir: yalnız bilgisayarda bulunan yazı tipleri. */
+    font: 17px/1.4 Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  }
+  header { margin-bottom: clamp(24px, 3vw, 40px); }
+  h1 { margin: 0; font-size: clamp(34px, 5vw, 68px); line-height: 1.05; font-weight: 600; text-wrap: balance; }
+  #alt { margin: 10px 0 0; color: var(--soluk); font-size: 19px; }
+  #uyarilar { margin: 20px 0 0; padding: 0; list-style: none; max-width: 75ch; }
+  #uyarilar li { padding: 10px 14px; margin-bottom: 6px; background: #ffe08a; color: #3d2c00; }
+
+  #binalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; align-items: start; }
+  .bina { background: var(--bos); color: var(--soluk); border-radius: 6px; overflow: hidden; transition: background-color .3s; }
+  .bina.calisiyor { background: var(--yesil-zemin); color: var(--yesil-yazi); }
+  .bina.calismiyor { background: var(--kirmizi); color: #fff; }
+  .bina > button {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 22px;
+    width: 100%; min-height: 148px; padding: 18px 20px;
+    border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .bina > button:focus-visible { outline: 3px solid currentColor; outline-offset: -7px; border-radius: 6px; }
+  .bina h2 { margin: 0; font-size: 27px; line-height: 1.12; font-weight: 600; }
+  .durum { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+  .durum svg { flex: none; width: 24px; height: 24px; }
+  .ayrinti { margin: 0; padding: 0 20px 10px; list-style: none; }
+  .ayrinti li { padding: 10px 0; border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+  .satir { display: flex; justify-content: space-between; gap: 14px; }
+  .satir span:first-child { overflow-wrap: anywhere; }
+  .satir span:last-child { white-space: nowrap; }
+  .ek { font-size: 15px; }
+
+  /* Veri eskiyse renkler güncel durum gibi görünmesin. */
+  body.eski #binalar { filter: grayscale(1); opacity: .55; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="baslik" aria-live="polite">Kontrol ediliyor</h1>
+  <p id="alt"></p>
+  <ul id="uyarilar"></ul>
+</header>
+<main id="binalar"></main>
+
+<script>
+const YENILEME_MS = 5000;
+const SEKIL = {
+  calisiyor: "M5 12.5l4.5 4.5L19 7.5",
+  calismiyor: "M6 6l12 12M18 6L6 18",
+  bekleniyor: "M12 6v6l4 3",
+  ip_yok: "M6 12h12",
+};
+const el = id => document.getElementById(id);
+const kartlar = new Map();   // Kartlar yeniden kurulmaz; açık ayrıntı yenilemede kapanmasın
+let sonVeri = null, alinan = 0;
+
+function yeni(etiket, sinif, metin) {
+  const e = document.createElement(etiket);
+  if (sinif) e.className = sinif;
+  if (metin !== undefined) e.textContent = metin;
+  return e;
+}
+
+function sure(sn) {
+  const dk = Math.floor(Math.max(0, sn) / 60);
+  if (dk < 1) return "1 dakikadan az";
+  if (dk < 60) return `${dk} dakika`;
+  const saat = Math.floor(dk / 60);
+  if (saat < 24) return dk % 60 ? `${saat} saat ${dk % 60} dakika` : `${saat} saat`;
+  return saat % 24 ? `${Math.floor(saat / 24)} gün ${saat % 24} saat` : `${Math.floor(saat / 24)} gün`;
+}
+const tarih = sn => new Date(sn * 1000).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const saatYaz = sn => new Date(sn * 1000).toLocaleTimeString("tr-TR");
+const say = (liste, durum) => liste.filter(c => c.durum === durum).length;
+
+function binaDurumu(cihazlar) {
+  const izlenen = cihazlar.filter(c => c.durum !== "ip_yok");
+  const kapali = say(izlenen, "calismiyor");
+  if (!izlenen.length) return ["ip_yok", "IP girilmedi"];
+  if (kapali) return ["calismiyor", izlenen.length === 1 ? "Çalışmıyor" : `${izlenen.length} cihazdan ${kapali} tanesi çalışmıyor`];
+  if (say(izlenen, "bekleniyor")) return ["bekleniyor", "Kontrol ediliyor"];
+  return ["calisiyor", izlenen.length === 1 ? "Çalışıyor" : `${izlenen.length} cihaz çalışıyor`];
+}
+
+function kartKur(ad) {
+  const kart = yeni("section");
+  const dugme = yeni("button");
+  dugme.type = "button";
+  dugme.setAttribute("aria-expanded", "false");
+  const durum = yeni("span", "durum");
+  durum.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span>';
+  dugme.append(yeni("h2", "", ad), durum);
+  const ayrinti = yeni("ul", "ayrinti");
+  ayrinti.hidden = true;
+  dugme.onclick = () => {
+    ayrinti.hidden = !ayrinti.hidden;
+    dugme.setAttribute("aria-expanded", String(!ayrinti.hidden));
+  };
+  kart.append(dugme, ayrinti);
+  return { kart, ayrinti, sekil: durum.querySelector("path"), metin: durum.querySelector("span") };
+}
+
+function cihazSatiri(c, simdi) {
+  const li = yeni("li");
+  const cevap = {
+    calisiyor: c.sure_ms === null ? "Çalışıyor" : `${c.sure_ms < 1 ? "<1" : Math.round(c.sure_ms)} ms`,
+    calismiyor: "Cevap yok", bekleniyor: "Kontrol ediliyor", ip_yok: "IP girilmedi",
+  }[c.durum];
+  const ust = yeni("div", "satir");
+  ust.append(yeni("span", "", c.ad || c.ip || "Adsız cihaz"), yeni("span", "", cevap));
+  li.append(ust);
+  if (c.ad && c.ip) li.append(yeni("div", "ek", c.ip));
+  if (c.son_kesinti) {
+    const [basladi, bitti] = c.son_kesinti;
+    li.append(yeni("div", "ek", bitti === null
+      ? `Kesinti: ${tarih(basladi)}, ${sure(simdi - basladi)} oldu`
+      : `Son kesinti: ${tarih(basladi)}, ${sure(bitti - basladi)} sürdü`));
+  }
+  return li;
+}
+
+function ciz() {
+  const baglantiYok = Date.now() - alinan > YENILEME_MS * 3;
+  if (!sonVeri) {
+    if (baglantiYok) { el("baslik").textContent = "İzleme programına ulaşılamıyor"; el("alt").textContent = "Programın çalıştığı bilgisayarı kontrol edin."; }
+    return;
+  }
+  const v = sonVeri;
+  const izlenen = v.binalar.flatMap(b => b.cihazlar).filter(c => c.durum !== "ip_yok");
+  const kapali = say(izlenen, "calismiyor"), acik = say(izlenen, "calisiyor"), bekleyen = say(izlenen, "bekleniyor");
+  const turEski = v.son_tur !== null && v.simdi - v.son_tur > Math.max(60, v.aralik * 4);
+  const eski = baglantiYok || turEski;
+  const uyarilar = [...v.uyarilar];
+
+  let baslik, alt = v.son_tur ? `Son kontrol ${saatYaz(v.son_tur)}` : "";
+  if (baglantiYok) baslik = "İzleme programına ulaşılamıyor";
+  else if (turEski) baslik = "Bilgiler güncel değil";
+  else if (!izlenen.length) { baslik = "Henüz IP girilmedi"; alt = "IP adreslerini cihazlar.csv dosyasına yazın."; }
+  else if (kapali) { baslik = `${kapali} cihaz çalışmıyor`; alt = `${acik} cihaz çalışıyor. ${alt}`; }
+  else if (bekleyen) baslik = "Kontrol ediliyor";
+  else { baslik = "Bütün cihazlar çalışıyor"; alt = `${acik} cihaz izleniyor. ${alt}`; }
+  if (!eski && kapali > 1 && kapali === izlenen.length)
+    uyarilar.unshift("Hiçbir cihaz cevap vermiyor. Önce izlemeyi yapan bilgisayarın ağ bağlantısını kontrol edin.");
+
+  if (el("baslik").textContent !== baslik) el("baslik").textContent = baslik;
+  el("alt").textContent = alt;
+  document.title = eski ? "Güncel değil, ağ durumu" : kapali ? `(${kapali}) çalışmıyor, ağ durumu` : "Ağ durumu";
+  document.body.classList.toggle("eski", eski);
+  el("uyarilar").replaceChildren(...uyarilar.map(u => yeni("li", "", u)));
+
+  const adlar = new Set(v.binalar.map(b => b.ad));
+  for (const [ad, k] of kartlar) if (!adlar.has(ad)) { k.kart.remove(); kartlar.delete(ad); }
+  v.binalar.forEach((b, sira) => {
+    if (!kartlar.has(b.ad)) kartlar.set(b.ad, kartKur(b.ad));
+    const k = kartlar.get(b.ad);
+    if (el("binalar").children[sira] !== k.kart) el("binalar").insertBefore(k.kart, el("binalar").children[sira] || null);
+    const [durum, metin] = binaDurumu(b.cihazlar);
+    k.kart.className = `bina ${durum}`;
+    k.sekil.setAttribute("d", SEKIL[durum]);
+    k.metin.textContent = metin;
+    // Çalışmayan cihazlar listenin başında durur.
+    const sirali = [...b.cihazlar].sort((x, y) => (y.durum === "calismiyor") - (x.durum === "calismiyor"));
+    k.ayrinti.replaceChildren(...sirali.map(c => cihazSatiri(c, v.simdi)));
+  });
+}
+
+async function yenile() {
+  try {
+    const cevap = await fetch("/api/durum", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    if (!cevap.ok) throw new Error(cevap.status);
+    sonVeri = await cevap.json();
+    alinan = Date.now();
+  } catch { /* Ulaşılamadığını ciz() gösterir. */ }
+  ciz();
+  setTimeout(yenile, YENILEME_MS);
+}
+alinan = Date.now();
+yenile();
+</script>
+</body>
+</html>
