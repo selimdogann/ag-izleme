@@ -1,6 +1,16 @@
 @echo off
-cd /d "%~dp0"
-set PYTHONUTF8=1
 chcp 65001 >nul
-py -3 -m izleme %*
-pause
+cd /d "%~dp0"
+where py >nul 2>nul
+if errorlevel 1 (
+  echo Python bulunamadı. python.org adresinden kurup yeniden deneyin.
+  pause
+  exit /b 1
+)
+py -3 -c "import tkinter" >nul 2>nul
+if errorlevel 1 (
+  py -3 -m izleme --penceresiz %*
+  pause
+  exit /b
+)
+start "" pyw -3 -m izleme %*

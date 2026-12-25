@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <title>Ağ durumu</title>
 <link rel="icon" id="simge" href="data:,">
 <style>
@@ -195,7 +196,9 @@ function kartKur(ad) {
 // En uzun süren kesintinin süresi; ayrıntı açılmadan da görünür.
 function kesintiSuresi(cihazlar, simdi) {
   const baslangic = cihazlar.filter(c => c.durum === "calismiyor" && c.son_kesinti).map(c => c.son_kesinti[0]);
-  return baslangic.length ? `${sure(simdi - Math.min(...baslangic))} oldu` : "";
+  if (!baslangic.length) return "";
+  const gecen = simdi - Math.min(...baslangic);
+  return gecen < 60 ? "Az önce kesildi" : `${sure(gecen)} oldu`;
 }
 
 function cihazSatiri(c, simdi) {

@@ -4,18 +4,44 @@ Binalardaki cihazlara düzenli ping atan ve hangisinin çalıştığını tek sa
 
 ![Panel](docs/ekran.png)
 
+![Ayarlar](docs/ayarlar.png)
+
 Görüntüdeki cihazlar ve IP adresleri örnektir.
 
 ## Kurulum (Windows)
 
-1. [Python](https://www.python.org/downloads/) 3.9 veya üstünü kurun. Başka paket gerekmez.
-2. `baslat.bat` dosyasına çift tıklayın. İlk açılışta `cihazlar.csv` oluşur.
-3. IP adreslerini `cihazlar.csv` dosyasına yazın. Program değişikliği kendisi okur.
-4. Siyah pencerede yazan "Departman" adresini diğer bilgisayarlarda açın.
+Python gerekmez.
+
+1. Hazır ZIP'i bir klasöre çıkarın ve `AgIzleme.exe` dosyasına çift tıklayın.
+2. Ayarları seçip **Başlat**'a basın. Panel kendi penceresinde açılır.
+3. Yeni birim eklemek için **Cihazlar** düğmesini kullanın.
+4. Departman bağlantısını **Kopyala** ile alıp diğer bilgisayarlarda açın.
+
+Exe'yi klasöründen ayırmayın; yanındaki `_internal` klasörü ve `cihazlar.csv` ile birlikte çalışır.
 
 Diğer bilgisayarlar sayfayı açamıyorsa Windows Güvenlik Duvarı'nda 8080 portuna izin verilmesi gerekir.
 
-macOS ve Linux: `python3 -m izleme`
+Kaynak koddan çalıştırmak için Python 3.9 veya üstü gerekir. Windows'ta `baslat.bat`, macOS ve Linux'ta `python3 -m izleme`. Pencere kitaplığı yoksa aynı sorular komut satırında sorulur.
+
+## Ayarlar
+
+| Ayar | Varsayılan | Anlamı |
+| --- | --- | --- |
+| Ping aralığı | 15 saniye | İki kontrol arasındaki süre |
+| Log dosyası sınırı | 10 megabayt | `logs` klasörünün toplam boyutu |
+| Arıza bildirim eşiği | 2 dakika | Arıza bu kadar sürünce haber verilir |
+| Pop-up bildirimleri | Evet | Sağ altta uyarı penceresi çıkar |
+| Sesli uyarı | Evet | Arızada ses çalar |
+| Cihaz düzelince haber ver | Evet | Düzelme bildirimi gösterir |
+| Panel kendiliğinden açılsın | Evet | Başlayınca paneli açar |
+| Sonraki açılışta sormadan başla | Hayır | Kayıtlı ayarlarla doğrudan başlar |
+| Port | 8080 | Panel adresinin sonundaki sayı |
+
+Bildirimler yalnız programın çalıştığı bilgisayarda çıkar.
+
+## Hazır paket
+
+GitHub Actions her değişiklikte exe'yi üretip Python'suz ortamda dener ve `AgIzleme` adıyla saklar. `python3 paketle.py EXE_KLASORU`, bu exe'yi bilgisayardaki cihaz listesiyle birlikte `paket/AgIzleme.zip` dosyasına koyar. Paket gerçek IP adreslerini içerir, depoya girmez.
 
 ## Cihaz listesi
 
@@ -34,7 +60,7 @@ Başlık satırı yazılmasa da olur. Cihaz adı yoksa IP ikinci sütuna yazıla
 
 ## Nasıl çalışır?
 
-- Her 15 saniyede bütün cihazlara aynı anda ping atılır.
+- Seçilen aralıkta bütün cihazlara aynı anda ping atılır.
 - Çalışan bina yeşil kalp ritmi, çalışmayan bina düz kırmızı çizgi ile görünür. Ritim yalnız durumu anlatır, ölçüm değildir.
 - Art arda 3 cevapsız ping'den sonra cihaz "çalışmıyor" sayılır.
 - Bir binaya tıklayınca cihazlar, cevap süreleri ve son kesinti görünür.
@@ -46,6 +72,10 @@ Başlık satırı yazılmasa da olur. Cihaz adı yoksa IP ikinci sütuna yazıla
 | `izleme/ping.py` | Tek cihaza ping atar |
 | `izleme/cihazlar.py` | Cihaz listesini okur |
 | `izleme/izleyici.py` | Durumları ve kesintileri tutar |
+| `izleme/ayarlar.py` | Açılış sorularını ve sınırlarını tutar |
+| `izleme/pencere.py` | Program penceresi ve bildirimler |
+| `izleme/uygulama.py` | İzlemeyi başlatır, durdurur, rapor yazar |
+| `izleme/gunluk.py` | Log dosyasını sınır içinde tutar |
 | `izleme/sunucu.py` | Sayfayı ve veriyi tarayıcıya verir |
 | `izleme/web/index.html` | Panelin kendisi |
 

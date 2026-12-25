@@ -1,8 +1,10 @@
-"""cihazlar.csv dosyasını okur."""
+"""cihazlar.csv dosyasını okur ve yazar."""
 
 import csv
 import io
 import ipaddress
+import os
+import shutil
 from typing import NamedTuple
 
 
@@ -68,3 +70,33 @@ def coz(ham):
             gorulen.add(ip)
         cihazlar.append(Cihaz(bina, ad, ip))
     return cihazlar, uyarilar
+
+
+def kaydet(yol, cihazlar):
+    """Listeyi yazar. Bir önceki hali cihazlar.yedek.csv olarak kalır."""
+    metin = io.StringIO()
+    yazici = csv.writer(metin, delimiter=";", lineterminator="\r\n")
+    yazici.writerow(["bina", "cihaz", "ip"])
+    yazici.writerows(cihazlar)
+    gecici = yol.with_name("cihazlar.gecici.csv")
+    gecici.write_bytes(metin.getvalue().encode("utf-8-sig"))
+    if yol.exists():
+        shutil.copyfile(yol, yol.with_name("cihazlar.yedek.csv"))
+    os.replace(gecici, yol)  # Yarım yazılmış liste kalmasın
+
+
+def ekle(cihazlar, bina, ad, ip):
+    """Yeni cihazı ekler; (yeni liste, hata) döner."""
+    bina, ad, ip = (" ".join(m.split()) for m in (bina, ad, ip))
+    if not bina:
+        return cihazlar, "Birim adını yazın."
+    if not ip_mi(ip):
+        return cihazlar, "IP adresini 192.0.2.10 biçiminde yazın."
+    ayni = next((c for c in cihazlar if c.ip == ip), None)
+    if ayni:
+        return cihazlar, f"Bu IP listede var: {ayni.bina}."
+    # Aynı birimin IP'si boş bekleyen satırı varsa onu doldur.
+    for i, c in enumerate(cihazlar):
+        if c.bina == bina and not c.ip and c.ad in ("", ad):
+            return cihazlar[:i] + [Cihaz(bina, ad, ip)] + cihazlar[i + 1:], ""
+    return cihazlar + [Cihaz(bina, ad, ip)], ""
