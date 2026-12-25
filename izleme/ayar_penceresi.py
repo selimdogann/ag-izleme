@@ -12,6 +12,12 @@ from .gorunum import BANT, BANT_SOLUK, KIRMIZI, SOLUK, YESIL, ZEMIN, bicimle, ne
 from .rapor import rapor_yaz
 from .yollar import EXE, KLASOR, yerel_klasor
 
+AYLAR = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
+
+
+def tarih_yaz(zaman):
+    return f"{zaman.day} {AYLAR[zaman.month - 1]} {zaman:%H:%M}"
+
 
 class AyarPenceresi:
     def __init__(self, klasor=KLASOR):
@@ -37,10 +43,12 @@ class AyarPenceresi:
         self.sekmeler.pack(fill="both", expand=True, padx=24, pady=(14, 0))
         self.birimler = tk.Frame(self.sekmeler, bg=ZEMIN, padx=14, pady=12)
         self.ayarlar = tk.Frame(self.sekmeler, bg=ZEMIN, padx=14, pady=12)
+        self.yedekler = tk.Frame(self.sekmeler, bg=ZEMIN, padx=14, pady=12)
         self.sekmeler.add(self.birimler, text="Birimler")
         self.sekmeler.add(self.ayarlar, text="Ayarlar")
+        self.sekmeler.add(self.yedekler, text="Yedekler")
 
-        self.mesaj = tk.Label(self.kok, bg=ZEMIN, font=yazi(self.kok, 10), anchor="w", justify="left", wraplength=600)
+        self.mesaj = tk.Label(self.kok, bg=ZEMIN, font=yazi(self.kok, 10), anchor="w", justify="left", wraplength=520)
         self.mesaj.pack(fill="x", padx=24, pady=(8, 0))
         alt = tk.Frame(self.kok, bg=ZEMIN)
         alt.pack(fill="x", padx=24, pady=(8, 16))
@@ -70,8 +78,14 @@ class AyarPenceresi:
             c.uyarilar.insert(0, f"config.ini okunamadı: {hata.strerror}.")
         self.birimleri_kur(c.cihazlar)
         self.ayarlari_kur(c.ayar)
+        self.yedekleri_kur()
         self.kayitli = self.girilen()
         self.mesaj_yaz(c.uyarilar)
+
+    @staticmethod
+    def bosalt(sekme):
+        for parca in sekme.winfo_children():
+            parca.destroy()
 
     def mesaj_yaz(self, satirlar, renk=KIRMIZI):
         self.mesaj.configure(text="\n".join(satirlar[:2]), fg=renk)
@@ -83,6 +97,7 @@ class AyarPenceresi:
     # --- Ayarlar sekmesi ---
 
     def ayarlari_kur(self, ayar):
+        self.bosalt(self.ayarlar)
         self.alanlar = {}
         for satir, soru in enumerate(config.SORULAR):
             ttk.Label(self.ayarlar, text=soru.metin).grid(row=satir, column=0, sticky="w", pady=7, padx=(0, 36))
@@ -98,9 +113,53 @@ class AyarPenceresi:
                 ttk.Label(kutu, text=soru.birim, foreground=SOLUK).pack(side="left", padx=8)
             self.alanlar[soru.ad] = degisken
 
+    # --- Yedekler sekmesi ---
+
+    def yedekleri_kur(self):
+        self.bosalt(self.yedekler)
+        liste = config.yedekler(self.yol)
+        try:
+            simdi = config.oku(self.yol)
+        except OSError:  # config.ini silinmişse yedekler asıl o zaman gerekir
+            simdi = config.baslangic(self.klasor)
+        if not liste:
+            ttk.Label(self.yedekler, text="Henüz yedek yok. Her kayıtta önceki ayarlar burada saklanır.",
+                      foreground=SOLUK).grid(sticky="w", pady=7)
+            return
+        self.yedekler.columnconfigure(2, weight=1)
+        for satir, (zaman, dosya) in enumerate(liste):
+            try:
+                c = config.oku(dosya)
+            except OSError:
+                continue
+            fark = config.farklar(c, simdi)
+            izlenen = len({x.bina for x in c.cihazlar if x.izle and x.ip})
+            metin = ", ".join(fark[:2]) + (f" ve {len(fark) - 2} fark daha" if len(fark) > 2 else "")
+            ttk.Label(self.yedekler, text=tarih_yaz(zaman)).grid(row=satir, column=0, sticky="w", pady=2)
+            ttk.Label(self.yedekler, text=f"{izlenen} birim, {c.ayar['aralik']} saniye").grid(row=satir, column=1, sticky="w", padx=18)
+            ttk.Label(self.yedekler, text=f"Farkı: {metin}" if fark else "Şimdikiyle aynı", foreground=SOLUK,
+                      font=yazi(self.kok, 10)).grid(row=satir, column=2, sticky="w")
+            ttk.Button(self.yedekler, text="Geri yükle", style="Kucuk.TButton",
+                       command=lambda z=zaman, d=dosya: self.geri_yukle(z, d)).grid(row=satir, column=3, sticky="e", padx=(12, 0), pady=2)
+
+    def geri_yukle(self, zaman, dosya):
+        soru = f"{tarih_yaz(zaman)} ayarları geri yüklensin mi?\n\nŞimdiki kayıtlı ayarlar da yedeklere eklenir."
+        if self.girilen() != self.kayitli:
+            soru += " Kaydetmediğiniz değişiklikler ise kaybolur."
+        if not messagebox.askokcancel("Ağ İzleme Ayarları", soru):
+            return
+        try:
+            config.geri_yukle(self.yol, dosya)
+        except OSError:
+            self.mesaj_yaz(["Geri yüklenemedi. Bu klasöre yazma izniniz olmayabilir ya da config.ini başka bir programda açık."])
+            return
+        self.yukle()
+        self.mesaj_yaz([f"{tarih_yaz(zaman)} ayarları geri yüklendi."], YESIL)
+
     # --- Birimler sekmesi ---
 
     def birimleri_kur(self, liste):
+        self.bosalt(self.birimler)
         cerceve = tk.Frame(self.birimler, bg=ZEMIN)
         cerceve.pack(fill="x")
         self.kaydirma = tk.Canvas(cerceve, bg=ZEMIN, highlightthickness=0)
@@ -109,11 +168,17 @@ class AyarPenceresi:
         self.kaydirma.configure(yscrollcommand=self.cubuk.set)
         self.tablo = tk.Frame(self.kaydirma, bg=ZEMIN)
         self.kaydirma.create_window(0, 0, window=self.tablo, anchor="nw")
-        for sutun, metin in enumerate(("İzle", "Birim", "Cihaz (isteğe bağlı)", "IP adresi")):
-            tk.Label(self.tablo, text=metin, bg=ZEMIN, fg=SOLUK, font=yazi(self.kok, 10)).grid(row=0, column=sutun, sticky="w")
+        for sutun, metin in enumerate(("İzle", "Birim", "Cihaz adı", "IP adresi")):
+            baslik = tk.Label(self.tablo, text=metin, bg=ZEMIN, fg=SOLUK, font=yazi(self.kok, 10))
+            baslik.grid(row=0, column=sutun, sticky="w")
+            if sutun == 2:
+                self.cihaz_basligi = baslik
+                baslik.grid_remove()
+        self.cihaz_sutunu = False
         self.satirlar, self.satir_no = [], 0
         for c in liste:
             self.satir_ekle(*c)
+        self.cihaz_sutununa_bak()
         ttk.Button(self.birimler, text="Yeni birim", style="Kucuk.TButton", command=self.bos_satir).pack(anchor="w", pady=(8, 0))
         self.boyutla()
         bos = next((x for x in self.satirlar if not x["ip"].get()), None)
@@ -134,12 +199,27 @@ class AyarPenceresi:
             kutu.bind("<FocusIn>", self.gorunur_yap)
             satir[f"{alan}_kutusu"] = kutu
             satir["parcalar"].append(kutu)
+        satir["bina_kutusu"].bind("<FocusOut>", self.cihaz_sutununa_bak)
+        if not self.cihaz_sutunu:
+            satir["ad_kutusu"].grid_remove()
         sil = ttk.Button(self.tablo, text="Sil", width=4, style="Kucuk.TButton", takefocus=False,
                          command=lambda: self.satir_sil(satir))
         sil.grid(row=self.satir_no, column=4, pady=2)
         satir["parcalar"].append(sil)
         self.satirlar.append(satir)
         return satir
+
+    def cihaz_sutununa_bak(self, _olay=None):
+        """Cihaz adı yalnız aynı birimde birden çok cihaz varsa gerekir; o zamana kadar gizli durur."""
+        adlar = [" ".join(x["bina"].get().split()).casefold() for x in self.satirlar]
+        adlar = [a for a in adlar if a]
+        if self.cihaz_sutunu or (len(set(adlar)) == len(adlar) and not any(x["ad"].get().strip() for x in self.satirlar)):
+            return
+        self.cihaz_sutunu = True
+        self.cihaz_basligi.grid()
+        for x in self.satirlar:
+            x["ad_kutusu"].grid()
+        self.boyutla()
 
     def bos_satir(self):
         satir = self.satir_ekle()
@@ -185,6 +265,7 @@ class AyarPenceresi:
     # --- Düğmeler ---
 
     def kaydet(self):
+        self.cihaz_sutununa_bak()
         satirlar, alanlar = self.girilen()
         cihazlar, hatalar = dogrula(satirlar)
         if not hatalar and not any(c.ip and c.izle for c in cihazlar):
@@ -203,6 +284,7 @@ class AyarPenceresi:
             self.mesaj_yaz(["Kaydedilemedi. Bu klasöre yazma izniniz olmayabilir ya da config.ini başka bir programda açık."])
             return False
         self.kayitli = self.girilen()
+        self.yedekleri_kur()
         self.mesaj_yaz(["Kaydedildi. Bu klasörden açılmış ekranlar kendiliğinden güncellenir."], YESIL)
         return True
 
