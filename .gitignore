@@ -1,0 +1,15 @@
+# Gerçek IP listesi ve kesinti kayıtları depoya girmez
+cihazlar.csv
+*.db
+*.db-journal
+
+.env
+*.key
+*.pem
+
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+.vscode/
+.idea/
