@@ -40,9 +40,7 @@ def bicimle(kok):
     s.configure("TEntry", padding=5, bordercolor="#a9bfbc", lightcolor="#a9bfbc")
     s.configure("Kucuk.TButton", padding=(8, 3))
     s.configure("TScrollbar", background="#c4d6d3", troughcolor="#f0f5f4", bordercolor=ZEMIN, arrowcolor=YAZI)
-    for tur in ("TRadiobutton", "TCheckbutton"):
-        s.configure(tur, indicatorsize=16)
-        s.map(tur, background=[("active", ZEMIN)])
+    s.map("TRadiobutton", background=[("active", ZEMIN)])
     s.configure("TNotebook", background=ZEMIN, bordercolor="#d9e6e4", lightcolor=ZEMIN, darkcolor=ZEMIN, tabmargins=(0, 0, 0, 0))
     s.configure("TNotebook.Tab", background="#e6efee", foreground=SOLUK, padding=(18, 8), bordercolor="#d9e6e4", lightcolor="#e6efee")
     s.map("TNotebook.Tab", background=[("selected", ZEMIN)], foreground=[("selected", YAZI)], lightcolor=[("selected", ZEMIN)])

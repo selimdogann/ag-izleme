@@ -54,6 +54,7 @@ class AyarTesti(unittest.TestCase):
         goruntu(p.kok, "1-birimler")
         # 768 piksel yüksekliğinde ekranda bile bütün birimler kaydırmadan görünür.
         self.assertLessEqual(p.tablo.winfo_reqheight(), 768 * 0.5)
+        self.assertLessEqual(p.kok.winfo_reqheight() + 90, 768)  # Kaydet düğmesi de ekranda kalır
         self.assertFalse(p.kaydet())
         self.assertIn("En az bir", p.mesaj["text"])
 

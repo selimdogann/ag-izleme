@@ -51,6 +51,14 @@ class AyarPenceresi:
         self.kok.bind("<Return>", self.sonraki_ip)
         self.kok.bind("<MouseWheel>", self.tekerlek)
         self.yukle()
+        self.yerlestir()
+
+    def yerlestir(self):
+        """Düğmeler görev çubuğunun altında kalmasın diye pencere ekrana ortalanır."""
+        self.kok.update_idletasks()
+        x = (self.kok.winfo_screenwidth() - self.kok.winfo_reqwidth()) // 2
+        y = (self.kok.winfo_screenheight() - self.kok.winfo_reqheight() - 90) // 2  # Başlık ve görev çubuğu payı
+        self.kok.geometry(f"+{max(0, x)}+{max(0, y)}")
 
     def yukle(self):
         try:
@@ -115,7 +123,8 @@ class AyarPenceresi:
     def satir_ekle(self, bina="", ad="", ip="", izle=True):
         self.satir_no += 1
         satir = {"izle": tk.BooleanVar(self.kok, value=izle)}
-        isaret = ttk.Checkbutton(self.tablo, variable=satir["izle"], takefocus=False)
+        # ttk'nin bu temadaki işareti çarpıdır ve "izleme" gibi okunur; klasik kutu tik gösterir.
+        isaret = tk.Checkbutton(self.tablo, variable=satir["izle"], takefocus=False, bg=ZEMIN, activebackground=ZEMIN)
         isaret.grid(row=self.satir_no, column=0, padx=(4, 8))
         satir["parcalar"] = [isaret]
         for sutun, (alan, deger, en) in enumerate((("bina", bina, 24), ("ad", ad, 16), ("ip", ip, 16)), 1):

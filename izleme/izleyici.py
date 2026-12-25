@@ -172,7 +172,10 @@ class Izleyici:
 
     def surekli_calis(self):
         with ThreadPoolExecutor(max_workers=32) as havuz:
-            while not self.dur.is_set():
+            while True:
+                self.uyan.clear()
+                if self.dur.is_set():
+                    return
                 basla = time.monotonic()
                 try:
                     self.tur(havuz)
@@ -180,7 +183,6 @@ class Izleyici:
                     # Tek bir turun hatası izlemeyi durdurmasın; sayfa verinin eskidiğini gösterir.
                     log.exception("Ping turu tamamlanamadı.")
                 self.uyan.wait(max(1, self.ayar["aralik"] - (time.monotonic() - basla)))
-                self.uyan.clear()
 
     # --- Web sayfasına verilen özet ---
 
