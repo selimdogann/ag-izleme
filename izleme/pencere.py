@@ -53,7 +53,9 @@ class Pencere:
         self.govde = tk.Frame(self.kok, bg=ZEMIN, padx=24, pady=18)
         self.govde.pack(fill="both", expand=True)
 
-        if hemen_basla:
+        if not self.ip_var():
+            self.cihazlari_goster(ilk=True)
+        elif hemen_basla:
             self.basla(ayar)
         else:
             self.sorulari_goster()
@@ -91,15 +93,15 @@ class Pencere:
                     lightcolor=BANT, darkcolor=BANT)
         s.map("Ana.TButton", background=[("active", "#0a403d")], foreground=[("disabled", BANT_SOLUK)])
         s.configure("TEntry", padding=5, bordercolor="#a9bfbc", lightcolor="#a9bfbc")
-        s.configure("Treeview", rowheight=int(self.kok.winfo_fpixels("21p")), fieldbackground=ZEMIN, background=ZEMIN, borderwidth=0)
-        s.configure("Treeview.Heading", background="#e6efee", foreground=SOLUK, font=self.yazi(10), relief="flat", padding=5)
-        s.map("Treeview", background=[("selected", "#cfe3e0")], foreground=[("selected", YAZI)])
+        s.configure("Kucuk.TButton", padding=(8, 3))
+        s.configure("TScrollbar", background="#c4d6d3", troughcolor="#f0f5f4", bordercolor=ZEMIN, arrowcolor=YAZI)
         s.map("TRadiobutton", background=[("active", ZEMIN)])
 
     def temizle(self):
         for parca in self.govde.winfo_children():
             parca.destroy()
         self.cizgi = None
+        self.kok.unbind("<MouseWheel>")
 
     # --- Sorular ---
 
@@ -221,80 +223,133 @@ class Pencere:
 
     # --- Cihaz listesi ---
 
-    def cihazlari_goster(self):
-        # Sorular ekranında yazılmış ama henüz gönderilmemiş değerler kaybolmasın.
-        geri = self.durumu_goster if self.uygulama.calisiyor and self.cizgi else self.sorulari_goster
-        if geri == self.sorulari_goster:
-            self.ayar = {ad: d.get() for ad, d in self.alanlar.items()}
-        self.temizle()
-        self.kok.unbind("<Return>")
-        self.baslik["text"] = "Cihazlar"
-        self.alt["text"] = "Eklediğiniz cihaz hemen izlenmeye başlar."
-        self.uygulama.listeyi_hazirla()
-        self.tablo = ttk.Treeview(self.govde, columns=("bina", "ad", "ip"), show="headings", height=10, selectmode="browse")
-        for ad, baslik, en in (("bina", "Birim", 210), ("ad", "Cihaz", 130), ("ip", "IP adresi", 130)):
-            self.tablo.heading(ad, text=baslik, anchor="w")
-            self.tablo.column(ad, width=en, anchor="w")
-        self.tablo.grid(row=0, column=0, columnspan=4, sticky="ew")
-        self.yeni = {}
-        for sutun, (ad, baslik, en) in enumerate((("bina", "Birim", 20), ("ad", "Cihaz (isteğe bağlı)", 15), ("ip", "IP adresi", 15))):
-            ttk.Label(self.govde, text=baslik, foreground=SOLUK, font=self.yazi(10)).grid(row=1, column=sutun, sticky="w", pady=(14, 2))
-            self.yeni[ad] = tk.StringVar(self.kok)
-            ttk.Entry(self.govde, textvariable=self.yeni[ad], width=en, font=self.yazi(11)).grid(row=2, column=sutun, sticky="ew", padx=(0, 8))
-        ttk.Button(self.govde, text="Ekle", style="Ana.TButton", command=self.cihaz_ekle).grid(row=2, column=3)
-        self.hata = tk.Label(self.govde, bg=ZEMIN, fg=KIRMIZI, font=self.yazi(10), anchor="w", justify="left", wraplength=460)
-        self.hata.grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        alt = tk.Frame(self.govde, bg=ZEMIN)
-        alt.grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
-        ttk.Button(alt, text="Geri", command=geri).pack(side="left")
-        ttk.Button(alt, text="Seçileni sil", command=self.cihaz_sil).pack(side="left", padx=10)
-        self.kok.bind("<Return>", lambda _: self.cihaz_ekle())
-        self.tabloyu_doldur()
+    def ip_var(self):
+        return any(c.ip for c in self.listeyi_oku()[0])
 
     def listeyi_oku(self):
+        self.uygulama.listeyi_hazirla()
         try:
             return cihazlar.coz(self.uygulama.liste.read_bytes())
         except OSError as hata:
-            return None, [f"cihazlar.csv okunamadı: {hata.strerror}."]
+            return [], [f"cihazlar.csv okunamadı: {hata.strerror}."]
 
-    def tabloyu_doldur(self):
+    def cihazlari_goster(self, ilk=False):
+        """Birimler hazır gelir; kullanıcı yanlarına IP yazar."""
+        if ilk or not (self.uygulama.calisiyor and self.cizgi):
+            self.cihaz_donus = self.sorulari_goster
+            if not ilk:  # Yazılmış ama gönderilmemiş ayarlar kaybolmasın
+                self.ayar = {ad: d.get() for ad, d in self.alanlar.items()}
+        else:
+            self.cihaz_donus = self.durumu_goster
+        self.temizle()
+        self.baslik["text"] = "IP adreslerini yazın" if ilk else "Cihazlar"
+        self.alt["text"] = "IP'si boş kalan birim izlenmez."
+
+        cerceve = tk.Frame(self.govde, bg=ZEMIN)
+        cerceve.pack(fill="x")
+        self.kaydirma = tk.Canvas(cerceve, bg=ZEMIN, highlightthickness=0)
+        self.kaydirma.pack(side="left")
+        self.cubuk = ttk.Scrollbar(cerceve, orient="vertical", command=self.kaydirma.yview)
+        self.kaydirma.configure(yscrollcommand=self.cubuk.set)
+        self.tablo = tk.Frame(self.kaydirma, bg=ZEMIN)
+        self.kaydirma.create_window(0, 0, window=self.tablo, anchor="nw")
+        for sutun, metin in enumerate(("Birim", "Cihaz (isteğe bağlı)", "IP adresi")):
+            tk.Label(self.tablo, text=metin, bg=ZEMIN, fg=SOLUK, font=self.yazi(10)).grid(row=0, column=sutun, sticky="w")
+        self.satirlar, self.satir_no = [], 0
         liste, uyarilar = self.listeyi_oku()
-        self.tablo.delete(*self.tablo.get_children())
-        for i, c in enumerate(liste or []):
-            self.tablo.insert("", "end", iid=str(i), values=(c.bina, c.ad, c.ip or "girilmedi"))
-        self.hata["text"] = "\n".join(uyarilar[:3])
+        for c in liste or [("", "", "")]:
+            self.satir_ekle(*c)
 
-    def listeyi_kaydet(self, liste):
+        self.hata = tk.Label(self.govde, text="\n".join(uyarilar[:4]), bg=ZEMIN, fg=KIRMIZI, font=self.yazi(10),
+                             anchor="w", justify="left", wraplength=520)
+        self.hata.pack(fill="x", pady=(8, 0))
+        alt = tk.Frame(self.govde, bg=ZEMIN)
+        alt.pack(fill="x", pady=(8, 0))
+        ttk.Button(alt, text="Devam" if ilk else "Kaydet", style="Ana.TButton",
+                   command=self.cihazlari_kaydet).pack(side="left")
+        ttk.Button(alt, text="Yeni birim", command=self.bos_satir).pack(side="left", padx=10)
+        if not ilk:
+            ttk.Button(alt, text="Vazgeç", command=lambda: self.cihaz_donus()).pack(side="left")
+        self.kok.bind("<Return>", self.sonraki_ip)
+        self.kok.bind("<MouseWheel>", self.tekerlek)
+        self.boyutla()
+        bos = next((x for x in self.satirlar if not x["ip"].get()), self.satirlar[0])
+        bos["ip_kutusu"].focus_set()
+
+    def satir_ekle(self, bina="", ad="", ip=""):
+        self.satir_no += 1
+        satir = {"parcalar": []}
+        for sutun, (alan, deger, en) in enumerate((("bina", bina, 24), ("ad", ad, 16), ("ip", ip, 16))):
+            satir[alan] = tk.StringVar(self.kok, value=deger)
+            kutu = ttk.Entry(self.tablo, textvariable=satir[alan], width=en, font=self.yazi(11))
+            kutu.grid(row=self.satir_no, column=sutun, padx=(0, 8), pady=2)
+            kutu.bind("<FocusIn>", self.gorunur_yap)
+            satir[f"{alan}_kutusu"] = kutu
+            satir["parcalar"].append(kutu)
+        sil = ttk.Button(self.tablo, text="Sil", width=4, style="Kucuk.TButton", takefocus=False, command=lambda: self.satir_sil(satir))
+        sil.grid(row=self.satir_no, column=3, pady=2)
+        satir["parcalar"].append(sil)
+        self.satirlar.append(satir)
+        return satir
+
+    def bos_satir(self):
+        satir = self.satir_ekle()
+        self.boyutla()
+        self.kaydirma.yview_moveto(1)
+        satir["bina_kutusu"].focus_set()
+
+    def satir_sil(self, satir):
+        for parca in satir["parcalar"]:
+            parca.destroy()
+        self.satirlar.remove(satir)
+        self.boyutla()
+
+    def boyutla(self):
+        self.kok.update_idletasks()
+        en, boy = self.tablo.winfo_reqwidth(), self.tablo.winfo_reqheight()
+        en_cok = int(self.kok.winfo_screenheight() * 0.5)
+        self.kaydirma.configure(width=en, height=min(boy, en_cok), scrollregion=(0, 0, en, boy))
+        if boy > en_cok:
+            self.cubuk.pack(side="left", fill="y", padx=(8, 0))
+        else:
+            self.cubuk.pack_forget()
+
+    def tekerlek(self, olay):
+        if self.tablo.winfo_reqheight() > self.kaydirma.winfo_height():
+            self.kaydirma.yview_scroll(-1 if olay.delta > 0 else 1, "units")
+
+    def gorunur_yap(self, olay):
+        """Tab ile gidilen kutu ekran dışındaysa liste oraya kayar."""
+        boy = max(1, self.tablo.winfo_reqheight())
+        ust, alt = (o * boy for o in self.kaydirma.yview())
+        y = olay.widget.winfo_y()
+        if y < ust or y + olay.widget.winfo_height() > alt:
+            self.kaydirma.yview_moveto(max(0, y - 40) / boy)
+
+    def sonraki_ip(self, _olay=None):
+        """Enter bir sonraki birimin IP kutusuna geçer, sonuncuda kaydeder."""
+        odak = self.kok.focus_get()
+        sira = next((i for i, x in enumerate(self.satirlar) if odak in x["parcalar"]), None)
+        if sira is None:
+            return
+        if sira + 1 < len(self.satirlar):
+            self.satirlar[sira + 1]["ip_kutusu"].focus_set()
+        else:
+            self.cihazlari_kaydet()
+
+    def cihazlari_kaydet(self):
+        liste, hatalar = cihazlar.dogrula([(x["bina"].get(), x["ad"].get(), x["ip"].get()) for x in self.satirlar])
+        if not hatalar and not any(c.ip for c in liste):
+            hatalar = ["En az bir birimin IP adresini yazın."]
+        if hatalar:
+            self.hata["text"] = "\n".join(hatalar[:4])
+            return
         try:
             cihazlar.kaydet(self.uygulama.liste, liste)
         except OSError:
-            self.hata["text"] = "Liste kaydedilemedi. cihazlar.csv Excel'de açıksa kapatıp yeniden deneyin."
-            return False
-        self.tabloyu_doldur()
-        return True
-
-    def cihaz_ekle(self):
-        liste, uyarilar = self.listeyi_oku()
-        if liste is None:
-            self.hata["text"] = uyarilar[0]
+            self.hata["text"] = "Liste kaydedilemedi. cihazlar.csv başka bir programda açıksa kapatıp yeniden deneyin."
             return
-        liste, hata = cihazlar.ekle(liste, *(self.yeni[a].get() for a in ("bina", "ad", "ip")))
-        if hata:
-            self.hata["text"] = hata
-        elif self.listeyi_kaydet(liste):
-            for d in self.yeni.values():
-                d.set("")
-            self.tablo.see(self.tablo.get_children()[-1])
-
-    def cihaz_sil(self):
-        secili = self.tablo.selection()
-        liste, _ = self.listeyi_oku()
-        if not secili or not liste:
-            self.hata["text"] = "Önce listeden bir cihaz seçin."
-            return
-        c = liste[int(secili[0])]
-        if messagebox.askokcancel("Cihazı sil", f"{gorunen_ad(c)} artık izlenmeyecek. Silinsin mi?"):
-            self.listeyi_kaydet([x for x in liste if x != c])
+        self.cihaz_donus()
 
     # --- Bildirimler ---
 
