@@ -39,8 +39,18 @@ class ListeTesti(unittest.TestCase):
 
     def test_hatali_satirlar(self):
         cihazlar, uyarilar = coz(b"bina,cihaz,ip\nA,x,192.0.2.5\nA,y,192.0.2.999\nB,z,192.0.2.5\n,q,192.0.2.6\n;;\nC,,\n")
-        self.assertEqual([c.bina for c in cihazlar], ["A", ";;", "C"])
+        self.assertEqual([c.bina for c in cihazlar], ["A", "A", "B", ";;", "C"])
+        self.assertEqual(cihazlar[1].ip, "")
         self.assertEqual(len(uyarilar), 3)
+
+    def test_basliksiz_ve_ip_ikinci_sutunda(self):
+        cihazlar, uyarilar = coz("Sunucu;192.0.2.5;\nAcil;192.0.2.6\nAcil;Yazıcı;192.0.2.7\n".encode())
+        self.assertEqual(cihazlar, [("Sunucu", "", "192.0.2.5"), ("Acil", "", "192.0.2.6"), ("Acil", "Yazıcı", "192.0.2.7")])
+        self.assertEqual(uyarilar, [])
+
+    def test_taninmayan_baslik(self):
+        self.assertEqual(coz(b"yer;adres\nAcil;192.0.2.5\n")[0], [])
+        self.assertEqual(coz(b"")[0], [])
 
     def test_ornek_liste(self):
         cihazlar, uyarilar = coz((Path(__file__).parent.parent / "cihazlar.ornek.csv").read_bytes())
@@ -97,6 +107,13 @@ class IzleyiciTesti(unittest.TestCase):
         ozet = self.izleyici.ozet()
         self.assertEqual(ozet["son_tur"], 1010)
         self.assertIn("Ping çalıştırılamadı", ozet["uyarilar"][0])
+
+    def test_ayni_ip_iki_binada_tek_ping_sayilir(self):
+        self.liste.write_text("Acil;192.0.2.5\nMorfoloji;192.0.2.5\n", encoding="utf-8")
+        self.assertEqual(self.tur(YOK, 2)["durum"], "bekleniyor")
+        self.tur(YOK)
+        durumlar = [b["cihazlar"][0]["durum"] for b in self.izleyici.ozet()["binalar"]]
+        self.assertEqual(durumlar, ["calismiyor", "calismiyor"])
 
     def test_liste_degisince_yeniden_okunur(self):
         self.tur(VAR)

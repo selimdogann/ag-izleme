@@ -116,7 +116,8 @@ class Izleyici:
     def tur(self, havuz):
         """Bütün cihazlara aynı anda bir kez ping atar."""
         self.listeyi_yenile()
-        izlenen = [c for c in self.cihazlar if c.ip]
+        # Aynı IP iki satırda yazılmışsa tek ping atılır, sonucu iki kart da gösterir.
+        izlenen = {c.ip: c for c in self.cihazlar if c.ip}.values()
         isler = [(c, havuz.submit(self.ping, c.ip)) for c in izlenen]
         ping_hatasi = None
         for cihaz, gorev in isler:

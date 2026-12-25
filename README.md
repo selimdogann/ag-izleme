@@ -28,11 +28,14 @@ Acil;Yazıcı;192.0.2.11
 Morfoloji;;192.0.2.20
 ```
 
+Başlık satırı yazılmasa da olur. Cihaz adı yoksa IP ikinci sütuna yazılabilir: `Acil;192.0.2.10`
+
 `cihazlar.csv` ve kesinti kayıtları (`kesintiler.db`) depoya gönderilmez.
 
 ## Nasıl çalışır?
 
 - Her 15 saniyede bütün cihazlara aynı anda ping atılır.
+- Çalışan bina yeşil kalp ritmi, çalışmayan bina düz kırmızı çizgi ile görünür. Ritim yalnız durumu anlatır, ölçüm değildir.
 - Art arda 3 cevapsız ping'den sonra cihaz "çalışmıyor" sayılır.
 - Bir binaya tıklayınca cihazlar, cevap süreleri ve son kesinti görünür.
 - Yeşil, cihazın ping'e cevap verdiğini gösterir; üzerindeki programın çalıştığını göstermez. Ping'i engelleyen cihaz açık olsa da kırmızı görünür.

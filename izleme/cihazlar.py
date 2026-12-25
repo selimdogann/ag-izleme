@@ -20,39 +20,51 @@ def metne_cevir(ham):
         return ham.decode("cp1254", errors="replace")
 
 
+def ip_mi(metin):
+    try:
+        ipaddress.IPv4Address(metin)
+        return True
+    except ValueError:
+        return False
+
+
 def coz(ham):
     """Dosya içeriğini (cihazlar, uyarılar) ikilisine çevirir.
 
-    Hatalı satır programı durdurmaz; atlanır ve sayfada uyarı olarak görünür.
+    Hatalı satır programı durdurmaz; sayfada uyarı olarak görünür.
     """
     metin = metne_cevir(ham)
     ilk_satir = metin.partition("\n")[0]
     ayrac = ";" if ";" in ilk_satir else ","
-    satirlar = csv.reader(io.StringIO(metin), delimiter=ayrac)
+    okuyucu = csv.reader(io.StringIO(metin), delimiter=ayrac)
+    satirlar = [(okuyucu.line_num, [h.strip() for h in satir]) for satir in okuyucu]
 
-    basliklar = [b.strip().lower() for b in next(satirlar, [])]
-    if "bina" not in basliklar or "ip" not in basliklar:
+    basliklar = [b.lower() for b in satirlar[0][1]] if satirlar else []
+    if "bina" in basliklar and "ip" in basliklar:
+        satirlar = satirlar[1:]
+    elif any(ip_mi(b) for b in basliklar):
+        basliklar = ["bina", "cihaz", "ip"]  # Başlık yazılmamış, liste hemen başlıyor
+    else:
         return [], ["cihazlar.csv: ilk satır bina;cihaz;ip olmalı."]
 
     cihazlar, uyarilar, gorulen = [], [], set()
-    for satir in satirlar:
-        alan = dict(zip(basliklar, (h.strip() for h in satir)))
+    for no, satir in satirlar:
+        alan = dict(zip(basliklar, satir))
         bina, ad, ip = alan.get("bina", ""), alan.get("cihaz", ""), alan.get("ip", "")
         if not (bina or ad or ip):
             continue
-        yer = f"cihazlar.csv {satirlar.line_num}. satır"
+        if not ip and ip_mi(ad):
+            ad, ip = "", ad  # IP ikinci sütuna yazılmış
+        yer = f"cihazlar.csv {no}. satır"
         if not bina:
             uyarilar.append(f"{yer}: bina adı boş.")
             continue
         if ip:
-            try:
-                ip = str(ipaddress.IPv4Address(ip))
-            except ValueError:
+            if not ip_mi(ip):
                 uyarilar.append(f"{yer}: IP adresi geçersiz ({ip}).")
-                continue
-            if ip in gorulen:
+                ip = ""  # Bina panelden kaybolmasın, "IP girilmedi" görünsün
+            elif ip in gorulen:
                 uyarilar.append(f"{yer}: {ip} listede ikinci kez yazılmış.")
-                continue
             gorulen.add(ip)
         cihazlar.append(Cihaz(bina, ad, ip))
     return cihazlar, uyarilar
