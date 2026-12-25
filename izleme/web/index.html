@@ -45,6 +45,11 @@
   }
   #durdur:hover { background: rgb(255 255 255 / .12); color: #fff; }
   #durdur svg { width: 22px; height: 22px; }
+  #kisayol {
+    flex: none; min-height: 44px; padding: 0 18px; border: 1px solid rgb(255 255 255 / .45); border-radius: 6px;
+    background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: background-color .15s;
+  }
+  #kisayol:hover { background: rgb(255 255 255 / .12); }
 
   main { padding: 20px var(--kenar) 28px; }
   #uyarilar { margin: 0; padding: 0; list-style: none; }
@@ -128,6 +133,7 @@
       <h1 id="baslik" role="status">Kontrol ediliyor</h1>
       <p id="alt"></p>
     </div>
+    <button id="kisayol" type="button" hidden>Masaüstüne ekle</button>
     <button id="durdur" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button>
   </div>
 </header>
@@ -137,10 +143,10 @@
 </main>
 
 <script>
-const YENILEME_MS = 5000;
+const YENILEME_MS = 5000, YENIDEN_AC = "Bu pencereyi kapatıp programı yeniden açın.";
 const SVG = (yol, kutu, sinif = "") => `<svg class="${sinif}" viewBox="${kutu}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yol}"/></svg>`;
 const RITIM = "M1 11h7l2-3 3 9 4-15 3 11 2-2h7", DUZ = "M1 11h28", BOS = "M1 11h1M10 11h1M19 11h1M28 11h1";
-const ISARET = { calisiyor: RITIM, calismiyor: DUZ, bekleniyor: BOS, ip_yok: BOS };
+const ISARET = { calisiyor: RITIM, calismiyor: DUZ, bekleniyor: BOS };
 const el = id => document.getElementById(id);
 const kartlar = new Map();   // Kartlar yeniden kurulmaz; açık ayrıntı yenilemede kapanmasın
 let sonVeri = null, alinan = 0;
@@ -165,12 +171,10 @@ const saatYaz = sn => new Date(sn * 1000).toLocaleTimeString("tr-TR");
 const say = (liste, durum) => liste.filter(c => c.durum === durum).length;
 
 function binaDurumu(cihazlar) {
-  const izlenen = cihazlar.filter(c => c.durum !== "ip_yok");
-  const kapali = say(izlenen, "calismiyor");
-  if (!izlenen.length) return ["ip_yok", "IP girilmedi"];
-  if (kapali) return ["calismiyor", izlenen.length === 1 ? "Çalışmıyor" : `${izlenen.length} cihazdan ${kapali} tanesi çalışmıyor`];
-  if (say(izlenen, "bekleniyor")) return ["bekleniyor", "Kontrol ediliyor"];
-  return ["calisiyor", izlenen.length === 1 ? "Çalışıyor" : `${izlenen.length} cihaz çalışıyor`];
+  const kapali = say(cihazlar, "calismiyor");
+  if (kapali) return ["calismiyor", cihazlar.length === 1 ? "Çalışmıyor" : `${cihazlar.length} cihazdan ${kapali} tanesi çalışmıyor`];
+  if (say(cihazlar, "bekleniyor")) return ["bekleniyor", "Kontrol ediliyor"];
+  return ["calisiyor", cihazlar.length === 1 ? "Çalışıyor" : `${cihazlar.length} cihaz çalışıyor`];
 }
 
 function kartKur(ad) {
@@ -206,10 +210,10 @@ function cihazSatiri(c, simdi) {
   li.innerHTML = SVG(ISARET[c.durum], "0 0 30 20");
   const cevap = {
     calisiyor: c.sure_ms === null ? "Çalışıyor" : `${c.sure_ms < 1 ? "<1" : Math.round(c.sure_ms)} ms`,
-    calismiyor: "Cevap yok", bekleniyor: "Kontrol ediliyor", ip_yok: "IP girilmedi",
+    calismiyor: "Cevap yok", bekleniyor: "Kontrol ediliyor",
   }[c.durum];
-  const sol = yeni("span", "", c.ad || c.ip || "Adsız cihaz"), sag = yeni("span", "", cevap);
-  if (c.ad && c.ip) sol.append(yeni("small", "", c.ip));
+  const sol = yeni("span", "", c.ad || c.ip), sag = yeni("span", "", cevap);
+  if (c.ad) sol.append(yeni("small", "", c.ip));
   if (c.son_kesinti) {
     const [basladi, bitti] = c.son_kesinti;
     sag.append(yeni("small", "", bitti === null
@@ -241,34 +245,47 @@ try { kayitli = localStorage.getItem("durgun"); } catch {}
 hareket(kayitli === "1");
 el("durdur").onclick = () => hareket(!document.body.classList.contains("durgun"));
 
+// Masaüstü kısayolu: bir kez basılır, sonra düğme kaybolur.
+let ekleniyor = false;
+el("kisayol").onclick = async () => {
+  ekleniyor = true;
+  let oldu = false;
+  try { oldu = (await fetch("/api/kisayol", { method: "POST", headers: { "X-Ag-Izleme": "1" } })).ok; } catch {}
+  el("kisayol").textContent = oldu ? "Eklendi" : "Eklenemedi, yeniden deneyin";
+  if (oldu) sonVeri.kisayol_eklenebilir = false;
+  setTimeout(() => { ekleniyor = false; el("kisayol").textContent = "Masaüstüne ekle"; ciz(); }, 2500);
+};
+
 function ciz() {
   const baglantiYok = Date.now() - alinan > YENILEME_MS * 3;
   if (!sonVeri) {
-    if (baglantiYok) { el("baslik").textContent = "İzleme programına ulaşılamıyor"; el("alt").textContent = "Programın çalıştığı bilgisayarı kontrol edin."; }
+    if (baglantiYok) { el("baslik").textContent = "Program kapanmış"; el("alt").textContent = YENIDEN_AC; }
     return;
   }
   const v = sonVeri;
-  const izlenen = v.binalar.flatMap(b => b.cihazlar).filter(c => c.durum !== "ip_yok");
+  const izlenen = v.binalar.flatMap(b => b.cihazlar);
   const kapali = say(izlenen, "calismiyor"), acik = say(izlenen, "calisiyor"), bekleyen = say(izlenen, "bekleniyor");
   const turEski = v.son_tur !== null && v.simdi - v.son_tur > Math.max(60, v.aralik * 4);
   const eski = baglantiYok || turEski;
   const uyarilar = [...v.uyarilar];
 
   let baslik, alt = v.son_tur ? `Son kontrol ${saatYaz(v.son_tur)}` : "";
-  if (baglantiYok) baslik = "İzleme programına ulaşılamıyor";
+  if (baglantiYok) { baslik = "Program kapanmış"; alt = YENIDEN_AC; }
   else if (turEski) baslik = "Bilgiler güncel değil";
-  else if (!izlenen.length) { baslik = "Henüz IP girilmedi"; alt = "IP adreslerini cihazlar.csv dosyasına yazın."; }
+  else if (!v.config_var) { baslik = "Ayar dosyası bulunamadı"; alt = "Klasörü zip'ten çıkardığınızdan emin olun ya da Bilgi İşlem'e haber verin."; }
+  else if (!izlenen.length) { baslik = "Henüz ayarlanmadı"; alt = "Bilgi İşlem'e haber verin."; }
   else if (kapali) { baslik = `${kapali} cihaz çalışmıyor`; alt = `${acik} cihaz çalışıyor. ${alt}`; }
   else if (bekleyen) baslik = "Kontrol ediliyor";
   else { baslik = "Bütün cihazlar çalışıyor"; alt = `${acik} cihaz izleniyor. ${alt}`; }
   if (!eski && kapali > 1 && kapali === izlenen.length)
-    uyarilar.unshift("Hiçbir cihaz cevap vermiyor. Önce izlemeyi yapan bilgisayarın ağ bağlantısını kontrol edin.");
+    uyarilar.unshift("Hiçbir cihaz cevap vermiyor. Önce bu bilgisayarın ağ bağlantısını kontrol edin.");
 
   if (el("baslik").textContent !== baslik) el("baslik").textContent = baslik;
   el("alt").textContent = alt;
   document.title = eski ? "Güncel değil, ağ durumu" : kapali ? `(${kapali}) çalışmıyor, ağ durumu` : "Ağ durumu";
   document.body.classList.toggle("eski", eski);
   simgeCiz(eski ? "#7b8f8d" : kapali ? "#c8102e" : "#008a5e", eski || kapali ? DUZ : RITIM);
+  if (!ekleniyor) el("kisayol").hidden = baglantiYok || !v.config_var || !v.kisayol_eklenebilir;
   el("binalar").style.setProperty("--satir", v.binalar.length || 1);
   el("uyarilar").replaceChildren(...uyarilar.map(u => yeni("li", "", u)));
 

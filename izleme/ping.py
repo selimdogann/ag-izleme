@@ -1,5 +1,6 @@
 """Tek bir cihaza ping atar ve cevabı yorumlar."""
 
+import os
 import platform
 import re
 import subprocess
@@ -16,7 +17,10 @@ class PingSonucu(NamedTuple):
 def komut(ip, zaman_asimi_ms):
     """İşletim sistemine uygun ping komutunu hazırlar."""
     if SISTEM == "Windows":
-        return ["ping", "-n", "1", "-w", str(zaman_asimi_ms), ip]
+        # Tam yol verilir: program ağdaki klasörden açıldıysa Windows ping'i önce orada arar,
+        # ağ kesilince de beklemeye düşer.
+        ping = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "PING.EXE")
+        return [ping, "-n", "1", "-w", str(zaman_asimi_ms), ip]
     if SISTEM == "Darwin":
         return ["ping", "-n", "-c", "1", "-W", str(zaman_asimi_ms), ip]
     return ["ping", "-n", "-c", "1", "-W", str(max(1, round(zaman_asimi_ms / 1000))), ip]

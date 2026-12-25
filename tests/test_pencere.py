@@ -1,23 +1,22 @@
-"""Program penceresini gerçekten açıp dener. EKRAN_KLASORU verilirse görüntü de kaydeder."""
+"""Pencereleri gerçekten açıp dener. EKRAN_KLASORU verilirse görüntü de kaydeder."""
 
-import json
 import os
 import subprocess
 import tempfile
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
 
 try:
-    from izleme import pencere
-    pencere.tk.Tk().destroy()
+    from izleme import ayar_penceresi, bildirim, gorunum
+    gorunum.tk.Tk().destroy()
 except Exception as hata:
     raise unittest.SkipTest(f"Pencere açılamıyor: {hata}")
 
-from izleme import ayarlar
-from izleme.uygulama import Uygulama
+from izleme import config, kisayol
+from izleme.cihazlar import Cihaz
+from izleme.izleyici import CALISMIYOR, CihazDurumu, Izleyici, Olay
 
 GORUNTU = """
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -28,105 +27,127 @@ $b.Save('{yol}')
 """
 
 
-class PencereTesti(unittest.TestCase):
+def goruntu(kok, ad):
+    hedef = os.environ.get("EKRAN_KLASORU")
+    if hedef and os.name == "nt":
+        for _ in range(10):
+            kok.update()
+            time.sleep(0.05)
+        yol = Path(hedef).resolve() / f"{ad}.png"
+        subprocess.run(["powershell", "-NoProfile", "-Command", GORUNTU.replace("{yol}", str(yol))], check=True)
+
+
+class AyarTesti(unittest.TestCase):
     def setUp(self):
         klasor = tempfile.TemporaryDirectory()
         self.addCleanup(klasor.cleanup)
         self.klasor = Path(klasor.name)
-        (self.klasor / "cihazlar.csv").write_text("Acil;127.0.0.1\nMorfoloji;192.0.2.1\n", encoding="utf-8")
-        self.panel = mock.patch.object(pencere, "panel_ac").start()
-        self.addCleanup(mock.patch.stopall)
-        self.uygulama = Uygulama(self.klasor, yalniz_bu_bilgisayar=True)
-        self.p = pencere.Pencere(self.uygulama, dict(ayarlar.VARSAYILAN))
-        self.addCleanup(lambda: self.p.kok.destroy())
-        self.addCleanup(self.uygulama.durdur)
+        self.ac()
 
-    def bekle(self, kosul, sn=30):
-        son = time.monotonic() + sn
-        while time.monotonic() < son:
-            self.p.kok.update()
-            if kosul():
-                return
-            time.sleep(0.02)
-        self.fail("Beklenen durum oluşmadı.")
+    def ac(self):
+        self.p = ayar_penceresi.AyarPenceresi(self.klasor)
+        self.addCleanup(self.p.kok.destroy)
 
-    def goruntu(self, ad):
-        hedef = os.environ.get("EKRAN_KLASORU")
-        if hedef and os.name == "nt":
-            for _ in range(10):
-                self.p.kok.update()
-                time.sleep(0.05)
-            yol = Path(hedef).resolve() / f"{ad}.png"
-            subprocess.run(["powershell", "-NoProfile", "-Command", GORUNTU.replace("{yol}", str(yol))], check=True)
-
-    def yaz(self, **degerler):
-        for ad, deger in degerler.items():
-            self.p.alanlar[ad].set(deger)
-
-    def test_sorulardan_bildirime(self):
-        self.goruntu("1-sorular")
-        self.yaz(aralik="1", port="18081")
-        self.p.formu_gonder()
-        self.assertFalse(self.uygulama.calisiyor)
-        self.assertIn("Ping aralığı", self.p.hata["text"])
-
-        self.yaz(aralik="5", esik_dk="0", log_mb="1", ses=False)
-        self.p.formu_gonder()
-        self.panel.assert_called_once_with("http://localhost:18081")
-        self.assertEqual(json.loads((self.klasor / "ayarlar.json").read_text(encoding="utf-8"))["aralik"], 5)
-        with urllib.request.urlopen("http://localhost:18081/api/durum") as c:
-            self.assertEqual(json.load(c)["aralik"], 5)
-
-        self.bekle(lambda: self.p.popup is not None)
-        self.assertEqual([ad for ad, _ in self.p.arizalar.values()], ["Morfoloji"])
-        self.bekle(lambda: self.p.baslik["text"] == "1 cihaz çalışmıyor")
-        self.goruntu("2-bildirim")
-        self.p.cihazlari_goster()
-        yeni = self.p.satir_ekle("Kan Merkezi", "", "127.0.0.1")
-        self.p.cihazlari_kaydet()
-        self.assertEqual(self.p.hata["text"], "Kan Merkezi: bu IP Acil için yazılmış.")
-        yeni["ip"].set("127.0.0.2")
-        self.p.cihazlari_kaydet()
-        self.assertIsNotNone(self.p.cizgi)  # Kaydedince çalışma ekranına döner
-        self.bekle(lambda: len(self.uygulama.izleyici.ozet()["binalar"]) == 3)
-        self.p.cihazlari_goster()
-        self.p.satir_sil(self.p.satirlar[2])
-        self.p.cihazlari_kaydet()
-        self.assertEqual(len(self.p.listeyi_oku()[0]), 2)
-
-        self.p.popup_tamam()
-        self.assertIsNone(self.p.popup)
-        self.assertIn("Morfoloji", (self.klasor / "logs" / "izleme.log").read_text(encoding="utf-8"))
-
-        # Çalışırken ayar değiştirince izleme yeni ayarla sürer.
-        self.p.sorulari_goster()
-        self.yaz(aralik="60", popup=False)
-        self.p.formu_gonder()
-        self.assertEqual(self.uygulama.izleyici.aralik, 60)
-
-    def test_ilk_acilista_ip_sorulur(self):
-        (self.klasor / "cihazlar.csv").unlink()
-        self.p.kok.destroy()
-        self.p = pencere.Pencere(self.uygulama, dict(ayarlar.VARSAYILAN), hemen_basla=True)
-        self.assertFalse(self.uygulama.calisiyor)
-        self.assertEqual(len(self.p.satirlar), 9)
-        self.goruntu("0-ip-girisi")
+    def test_ilk_acilistan_kayda(self):
+        p = self.p
+        self.assertEqual(len(p.satirlar), 9)
+        goruntu(p.kok, "1-birimler")
         # 768 piksel yüksekliğinde ekranda bile bütün birimler kaydırmadan görünür.
-        self.assertLessEqual(self.p.tablo.winfo_reqheight(), 768 * 0.5)
-        self.p.cihazlari_kaydet()
-        self.assertIn("En az bir", self.p.hata["text"])
+        self.assertLessEqual(p.tablo.winfo_reqheight(), 768 * 0.5)
+        self.assertLessEqual(p.kok.winfo_reqheight() + 90, 768)  # Kaydet düğmesi de ekranda kalır
+        self.assertFalse(p.kaydet())
+        self.assertIn("En az bir", p.mesaj["text"])
+
+        p.satirlar[0]["ip"].set("127.0.0.1")
+        p.satirlar[1]["ip"].set("127.0.0.1")
+        self.assertFalse(p.kaydet())
+        self.assertIn("Acil: bu IP Sunucu için", p.mesaj["text"])
+        p.satirlar[1]["ip"].set("192.0.2.1")
+        p.satirlar[1]["izle"].set(False)
+        p.alanlar["aralik"].set("1")
+        self.assertFalse(p.kaydet())
+        self.assertIn("5 ile 3600", p.mesaj["text"])
+        goruntu(p.kok, "2-ayarlar")
+        p.alanlar["aralik"].set("20")
+        p.alanlar["ses"].set(False)
+        self.assertTrue(p.kaydet(), p.mesaj["text"])
+        goruntu(p.kok, "3-kaydedildi")
+
+        c = config.oku(self.klasor / config.DOSYA)
+        self.assertEqual((c.ayar["aralik"], c.ayar["ses"], len(c.cihazlar), c.uyarilar), (20, False, 9, []))
+        self.assertEqual(c.cihazlar[1], Cihaz("Acil", "", "192.0.2.1", False))
+        self.ac()  # Yeniden açılınca aynı bilgiler gelir
+        self.assertEqual(self.p.girilen(), p.girilen())
+
+    def test_satir_ekle_sil_ve_uzun_liste(self):
+        p = self.p
+        for _ in range(20):
+            p.bos_satir()
+        goruntu(p.kok, "4-uzun-liste")
+        self.assertLessEqual(p.kaydirma.winfo_reqheight(), p.kok.winfo_screenheight() * 0.5 + 5)
+        for satir in p.satirlar[9:]:
+            p.satir_sil(satir)
+        p.satirlar[0]["ip_kutusu"].focus_force()
+        p.kok.update()
+        p.sonraki_ip()
+        p.kok.update()
+        self.assertEqual(str(p.kok.focus_get()), str(p.satirlar[1]["ip_kutusu"]))
+
+    def test_yazma_izni_yoksa_soylenir(self):
         self.p.satirlar[0]["ip"].set("127.0.0.1")
-        for i in range(8):  # Enter sonraki IP kutusuna geçer, sonuncuda kaydeder
-            self.p.satirlar[i]["ip_kutusu"].focus_force()
-            self.p.kok.update()
-            self.p.sonraki_ip()
-        self.p.kok.update()
-        self.p.sonraki_ip()
-        self.assertEqual(self.p.baslik["text"], "İzlemeyi başlatın")
-        for i in range(20):
-            self.p.cihazlari_goster() if i == 0 else self.p.bos_satir()
-        self.goruntu("4-uzun-liste")
-        self.assertLessEqual(self.p.kaydirma.winfo_reqheight(), self.p.kok.winfo_screenheight() * 0.5 + 5)
+        with mock.patch.object(config, "yaz", side_effect=PermissionError(13, "yok")):
+            self.assertFalse(self.p.kaydet())
+        self.assertIn("yazma izniniz", self.p.mesaj["text"])
+
+    def test_kaydetmeden_kapatinca_sorar(self):
+        self.p.satirlar[0]["ip"].set("127.0.0.1")
+        with mock.patch.object(ayar_penceresi.messagebox, "askyesnocancel", return_value=None) as soru:
+            self.p.kapat()
+        soru.assert_called_once()
+        self.assertTrue(self.p.kok.winfo_exists())
+
+
+class BildirimTesti(unittest.TestCase):
+    def test_ariza_ve_duzelme(self):
+        izleyici = Izleyici(None)
+        b = bildirim.Bildirim(izleyici)
+        self.addCleanup(b.kok.destroy)
+        izleyici.ayar["ses"] = False
+        acil, morfoloji = Cihaz("Acil", "", "192.0.2.5"), Cihaz("Morfoloji", "Giriş", "192.0.2.6")
+        for c in (acil, morfoloji):
+            izleyici.durumlar[c.ip] = CihazDurumu(None)
+            izleyici.durumlar[c.ip].durum = CALISMIYOR
+            izleyici.bildir(Olay(c, time.time()))
+        b.isle()
+        self.assertIsNotNone(b.popup)
+        goruntu(b.kok, "5-bildirim")
+        izleyici.bildir(Olay(acil, 1000, 1600))
+        b.isle()
+        self.assertEqual((list(b.arizalar), b.duzelenler), ([morfoloji.ip], {acil.ip: ("Acil", "10 dakika sürdü")}))
+        b.tamam()
+        self.assertIsNone(b.popup)
+        izleyici.ayar["popup"] = False
+        izleyici.bildir(Olay(acil, time.time()))
+        b.isle()
+        self.assertIsNone(b.popup)
+
+
+@unittest.skipUnless(os.name == "nt", "Kısayol yalnız Windows'ta")
+class KisayolTesti(unittest.TestCase):
+    def test_ekle(self):
+        with tempfile.TemporaryDirectory() as k:
+            klasor = Path(k) / "Ağ İzleme"
+            klasor.mkdir()
+            hedef = klasor / "AgIzleme.exe"
+            hedef.touch()
+            with mock.patch.object(kisayol, "masaustu", return_value=klasor):
+                bag = kisayol.Kisayol(klasor, hedef)
+                self.assertTrue(bag.eklenebilir())
+                bag.ekle()
+                self.assertFalse(bag.eklenebilir())
+                self.assertTrue((klasor / kisayol.AD).exists())
+                (klasor / kisayol.AD).unlink()
+                self.assertTrue(bag.eklenebilir())
 
 
 if __name__ == "__main__":

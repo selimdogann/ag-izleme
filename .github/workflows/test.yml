@@ -29,53 +29,33 @@ jobs:
           retention-days: 3
   exe:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: py -3 -m pip install --quiet "pyinstaller>=6.10,<7"
-      - name: Exe'yi üret
+      - name: Exe'leri üret
         shell: pwsh
         run: |
-          Set-Content baslat.py "from izleme.__main__ import main`nmain()"
-          py -3 -m PyInstaller --noconfirm --log-level WARN --windowed --name AgIzleme --icon izleme/simge.ico --add-data "izleme/web;izleme/web" --add-data "cihazlar.ornek.csv;." baslat.py
-          if ($LASTEXITCODE) { exit 1 }
+          Set-Content ekran.py "from izleme.ekran import calistir`ncalistir()"
+          Set-Content ayarlar.py "from izleme.ayar_penceresi import calistir`ncalistir()"
+          $ortak = '-m','PyInstaller','--noconfirm','--log-level','WARN','--onefile','--windowed','--icon','izleme/simge.ico','--distpath','dist/AgIzleme'
+          $isler = @(
+            Start-Process py -PassThru -NoNewWindow -ArgumentList (@('-3') + $ortak + '--workpath','build/1','--name','AgIzleme','--add-data','izleme/web;izleme/web','ekran.py')
+            Start-Process py -PassThru -NoNewWindow -ArgumentList (@('-3') + $ortak + '--workpath','build/2','--name','Ayarlar','ayarlar.py')
+          )
+          $isler | ForEach-Object { $null = $_.Handle; $_.WaitForExit(); if ($_.ExitCode) { exit 1 } }
+          mkdir ekran | Out-Null
       - uses: actions/upload-artifact@v4
         with:
           name: AgIzleme
           path: dist/AgIzleme
           retention-days: 30
-      - name: Exe'yi Python olmadan dene
+      - name: Ortak klasörden, Python olmadan dene
         shell: pwsh
-        run: |
-          mkdir ekran | Out-Null
-          # Python'un bulunduğu klasörler PATH'ten çıkarılır; exe tek başına çalışmalı.
-          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
-          Get-ChildItem Env: | Where-Object Name -like 'PYTHON*' | Remove-Item
-          if (Get-Command python, py -ErrorAction SilentlyContinue | Where-Object Source -notlike 'C:\Windows\*') { throw 'Python hâlâ görünüyor' }
-          Copy-Item -Recurse dist\AgIzleme "$env:TEMP\Ağ İzleme"
-          cd "$env:TEMP\Ağ İzleme"
-          Set-Content cihazlar.csv "Acil;127.0.0.1`nMorfoloji;192.0.2.1" -Encoding utf8
-          Start-Process .\AgIzleme.exe -ArgumentList '--sormadan','--aralik','5'
-          $v = $null
-          foreach ($i in 1..50) {
-            Start-Sleep 1
-            try { $v = Invoke-RestMethod http://localhost:8080/api/durum -TimeoutSec 3 } catch { continue }
-            if ($v.binalar[1].cihazlar[0].durum -eq 'calismiyor') { break }
-          }
-          Start-Sleep 5
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $e = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $b = New-Object System.Drawing.Bitmap $e.Width, $e.Height
-          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
-          $b.Save("$env:GITHUB_WORKSPACE\ekran\exe.png")
-          Get-ChildItem -Name
-          Get-Content logs\izleme.log
-          if ((Invoke-WebRequest http://localhost:8080/).Content -notmatch 'Ağ durumu') { throw 'Panel sayfası gelmedi' }
-          if ($v.binalar[0].cihazlar[0].durum -ne 'calisiyor') { throw 'Acil çalışıyor görünmeliydi' }
-          if ($v.binalar[1].cihazlar[0].durum -ne 'calismiyor') { throw 'Morfoloji çalışmıyor görünmeliydi' }
+        run: ./tests/exe_testi.ps1 -Paket dist\AgIzleme -Ekran (Resolve-Path ekran)
       - uses: actions/upload-artifact@v4
         if: always()
         with:

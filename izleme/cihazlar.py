@@ -1,17 +1,16 @@
-"""cihazlar.csv dosyasını okur ve yazar."""
+"""Cihaz listesi: penceredeki satırları denetler, önceki sürümün cihazlar.csv dosyasını okur."""
 
 import csv
 import io
 import ipaddress
-import os
-import shutil
 from typing import NamedTuple
 
 
 class Cihaz(NamedTuple):
     bina: str
     ad: str
-    ip: str  # Boşsa IP henüz girilmemiştir.
+    ip: str            # Boşsa IP henüz girilmemiştir.
+    izle: bool = True  # Hayır ise ping atılmaz, ekranda görünmez
 
 
 def metne_cevir(ham):
@@ -64,7 +63,7 @@ def coz(ham):
         if ip:
             if not ip_mi(ip):
                 uyarilar.append(f"{yer}: IP adresi geçersiz ({ip}).")
-                ip = ""  # Bina panelden kaybolmasın, "IP girilmedi" görünsün
+                ip = ""
             elif ip in gorulen:
                 uyarilar.append(f"{yer}: {ip} listede ikinci kez yazılmış.")
             gorulen.add(ip)
@@ -72,23 +71,10 @@ def coz(ham):
     return cihazlar, uyarilar
 
 
-def kaydet(yol, cihazlar):
-    """Listeyi yazar. Bir önceki hali cihazlar.yedek.csv olarak kalır."""
-    metin = io.StringIO()
-    yazici = csv.writer(metin, delimiter=";", lineterminator="\r\n")
-    yazici.writerow(["bina", "cihaz", "ip"])
-    yazici.writerows(cihazlar)
-    gecici = yol.with_name("cihazlar.gecici.csv")
-    gecici.write_bytes(metin.getvalue().encode("utf-8-sig"))
-    if yol.exists():
-        shutil.copyfile(yol, yol.with_name("cihazlar.yedek.csv"))
-    os.replace(gecici, yol)  # Yarım yazılmış liste kalmasın
-
-
 def dogrula(satirlar):
-    """Pencerede yazılan (birim, cihaz, ip) satırlarını (cihazlar, hatalar) ikilisine çevirir."""
+    """Pencerede yazılan (birim, cihaz, ip, izle) satırlarını (cihazlar, hatalar) ikilisine çevirir."""
     cihazlar, hatalar, sahibi = [], [], {}
-    for bina, ad, ip in satirlar:
+    for bina, ad, ip, izle in satirlar:
         bina, ad = (" ".join(m.split()) for m in (bina, ad))
         ip = "".join(ip.split()).replace(",", ".")
         if not (bina or ad or ip):
@@ -101,5 +87,5 @@ def dogrula(satirlar):
             hatalar.append(f"{bina}: bu IP {sahibi[ip]} için yazılmış.")
         if ip:
             sahibi.setdefault(ip, bina)
-        cihazlar.append(Cihaz(bina, ad, ip))
+        cihazlar.append(Cihaz(bina, ad, ip, izle))
     return cihazlar, hatalar
