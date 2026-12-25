@@ -1,7 +1,8 @@
 # Gerçek IP listesi ve kesinti kayıtları depoya girmez
+config.ini
+config.*.ini
 cihazlar.csv
 cihazlar.*.csv
-!cihazlar.ornek.csv
 paket/
 build/
 dist/

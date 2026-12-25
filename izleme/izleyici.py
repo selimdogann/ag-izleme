@@ -6,11 +6,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple, Optional
 
-from .cihazlar import Cihaz, coz
+from .cihazlar import Cihaz, ip_mi
+from .config import VARSAYILAN
 from .gunluk import log
 from .ping import ping_at
 
-CALISIYOR, CALISMIYOR, BEKLENIYOR, IP_YOK = "calisiyor", "calismiyor", "bekleniyor", "ip_yok"
+CALISIYOR, CALISMIYOR, BEKLENIYOR = "calisiyor", "calismiyor", "bekleniyor"
 
 
 class Olay(NamedTuple):
@@ -29,8 +30,7 @@ class KesintiKaydi:
     """Kesintileri SQLite dosyasında saklar; program kapansa da silinmez."""
 
     def __init__(self, yol):
-        self.yol = str(yol)
-        self.db = sqlite3.connect(self.yol, check_same_thread=False)
+        self.db = sqlite3.connect(str(yol), check_same_thread=False)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS kesintiler ("
             "id INTEGER PRIMARY KEY, ip TEXT NOT NULL, bina TEXT, cihaz TEXT,"
@@ -59,14 +59,10 @@ class KesintiKaydi:
             )
 
     def hepsi(self):
-        """Rapor için bütün kesintiler, yeniden eskiye. İzlemeyi bekletmesin diye ayrı bağlantı açar."""
-        db = sqlite3.connect(self.yol)
-        try:
-            return db.execute(
-                "SELECT bina, cihaz, ip, basladi, bitti FROM kesintiler ORDER BY basladi DESC"
-            ).fetchall()
-        finally:
-            db.close()
+        """Rapor için bütün kesintiler, yeniden eskiye."""
+        return self.db.execute(
+            "SELECT bina, cihaz, ip, basladi, bitti FROM kesintiler ORDER BY basladi DESC"
+        ).fetchall()
 
     def kapat(self):
         self.db.close()
@@ -83,45 +79,42 @@ class CihazDurumu:
 
 
 class Izleyici:
-    def __init__(self, liste_yolu, kayit, aralik=15, esik=3, ping=ping_at, saat=time.time,
-                 bildirim_dk=0, bildir=lambda olay: None):
-        self.liste_yolu = liste_yolu
+    def __init__(self, kayit, ping=ping_at, saat=time.time, bildir=lambda olay: None):
         self.kayit = kayit
-        self.aralik = aralik  # İki tur arasındaki saniye
-        self.esik = esik      # Kaç cevapsız ping "çalışmıyor" sayılır
-        self.bildirim_dk = bildirim_dk  # Arıza bu kadar dakika sürünce haber verilir
-        self.bildir = bildir
-        self.dur = threading.Event()
         self.ping = ping
         self.saat = saat
+        self.bildir = bildir
+        self.ayar = dict(VARSAYILAN)
+        self.cihazlar, self.durumlar = [], {}
+        self.uyari = self.yeni_config = None
+        self.config_var = False
+        self.ping_hatasi = self.son_tur = None
         self.kilit = threading.Lock()  # Web sunucusu yarım güncellenmiş veri okumasın
-        self.cihazlar, self.uyarilar, self.durumlar = [], [], {}
-        self.dosya_izi = None
-        self.liste_hatasi = self.ping_hatasi = None
-        self.son_tur = None
+        self.dur, self.uyan = threading.Event(), threading.Event()
 
-    # --- Cihaz listesi ---
+    # --- Ayarlar ---
 
-    def listeyi_yenile(self):
-        """Dosya değiştiyse yeniden okur; programı yeniden başlatmak gerekmez."""
-        try:
-            bilgi = self.liste_yolu.stat()
-            iz = (bilgi.st_mtime_ns, bilgi.st_size)
-            if iz == self.dosya_izi:
-                self.liste_hatasi = None
-                return
-            cihazlar, uyarilar = coz(self.liste_yolu.read_bytes())
-        except OSError as hata:
-            # Dosya o an Excel'de kilitli olabilir: eski liste ile devam et.
-            self.liste_hatasi = f"cihazlar.csv okunamadı: {hata.strerror}."
-            return
+    def config_ver(self, config):
+        """Yeni ayarları bırakır; izleme bir sonraki turu beklemeden bunlarla başlar."""
         with self.kilit:
+            self.yeni_config = config
+        self.uyan.set()
+
+    def config_uygula(self):
+        with self.kilit:
+            config, self.yeni_config = self.yeni_config, None
+            if config is None:
+                return
+            cihazlar = [c for c in config.cihazlar if c.izle and ip_mi(c.ip)]
             eski = self.durumlar
-            self.durumlar = {
-                c.ip: eski.get(c.ip) or CihazDurumu(self.kayit.son(c.ip)) for c in cihazlar if c.ip
-            }
-            self.cihazlar, self.uyarilar = cihazlar, uyarilar
-            self.dosya_izi, self.liste_hatasi = iz, None
+            self.durumlar = {c.ip: eski.get(c.ip) or CihazDurumu(self.kayit.son(c.ip)) for c in cihazlar}
+            self.cihazlar, self.ayar = cihazlar, config.ayar
+            self.config_var = True
+            self.uyari = "Ayar dosyasında hata var, eksik cihaz olabilir. Bilgi İşlem'e haber verin." if config.uyarilar else None
+
+    def durdur(self):
+        self.dur.set()
+        self.uyan.set()
 
     # --- Yoklama ---
 
@@ -143,7 +136,7 @@ class Izleyici:
         d.sure_ms = None
         if d.ilk_cevapsiz is None:
             d.ilk_cevapsiz = simdi
-        if d.cevapsiz < self.esik:
+        if d.cevapsiz < self.ayar["cevapsiz"]:
             log.info("%s (%s) %s. ping'e cevap vermedi.", gorunen_ad(cihaz), cihaz.ip, d.cevapsiz)
         elif d.durum != CALISMIYOR:
             d.durum = CALISMIYOR
@@ -152,15 +145,15 @@ class Izleyici:
                 self.kayit.baslat(cihaz, d.ilk_cevapsiz)
                 d.son_kesinti = (d.ilk_cevapsiz, None)
         if (d.durum == CALISMIYOR and not d.bildirildi
-                and simdi - d.son_kesinti[0] >= self.bildirim_dk * 60):
+                and simdi - d.son_kesinti[0] >= self.ayar["esik_dk"] * 60):
             d.bildirildi = True
             self.bildir(Olay(cihaz, d.son_kesinti[0]))
 
     def tur(self, havuz):
         """Bütün cihazlara aynı anda bir kez ping atar."""
-        self.listeyi_yenile()
-        # Aynı IP iki satırda yazılmışsa tek ping atılır, sonucu iki kart da gösterir.
-        izlenen = {c.ip: c for c in self.cihazlar if c.ip}.values()
+        self.config_uygula()
+        # Aynı IP iki satırda yazılmışsa tek ping atılır, sonucu iki satır da gösterir.
+        izlenen = {c.ip: c for c in self.cihazlar}.values()
         isler = [(c, havuz.submit(self.ping, c.ip)) for c in izlenen]
         ping_hatasi = None
         for cihaz, gorev in isler:
@@ -186,7 +179,8 @@ class Izleyici:
                 except Exception:
                     # Tek bir turun hatası izlemeyi durdurmasın; sayfa verinin eskidiğini gösterir.
                     log.exception("Ping turu tamamlanamadı.")
-                self.dur.wait(max(1, self.aralik - (time.monotonic() - basla)))
+                self.uyan.wait(max(1, self.ayar["aralik"] - (time.monotonic() - basla)))
+                self.uyan.clear()
 
     # --- Web sayfasına verilen özet ---
 
@@ -194,18 +188,15 @@ class Izleyici:
         with self.kilit:
             binalar = {}
             for c in self.cihazlar:
-                d = self.durumlar.get(c.ip)
+                d = self.durumlar[c.ip]
                 binalar.setdefault(c.bina, []).append({
-                    "ad": c.ad,
-                    "ip": c.ip,
-                    "durum": d.durum if d else IP_YOK,
-                    "sure_ms": d.sure_ms if d else None,
-                    "son_kesinti": d.son_kesinti if d else None,
+                    "ad": c.ad, "ip": c.ip, "durum": d.durum, "sure_ms": d.sure_ms, "son_kesinti": d.son_kesinti,
                 })
             return {
                 "simdi": self.saat(),
                 "son_tur": self.son_tur,
-                "aralik": self.aralik,
-                "uyarilar": [u for u in (self.liste_hatasi, self.ping_hatasi) if u] + self.uyarilar,
+                "aralik": self.ayar["aralik"],
+                "config_var": self.config_var,
+                "uyarilar": [u for u in (self.uyari, self.ping_hatasi) if u],
                 "binalar": [{"ad": ad, "cihazlar": liste} for ad, liste in binalar.items()],
             }
