@@ -42,6 +42,7 @@ class Pencere:
         self.kok.protocol("WM_DELETE_WINDOW", self.kapat)
         self.kok.report_callback_exception = self.hata_goster
         self.bicimle()
+        self.simge_ciz()
 
         self.bant = tk.Frame(self.kok, bg=BANT, padx=24, pady=18)
         self.bant.pack(fill="x")
@@ -66,6 +67,18 @@ class Pencere:
             var = set(font.families(self.kok))
             self.aile = next((a for a in ("Bahnschrift", "DIN Alternate", "Segoe UI") if a in var), "TkDefaultFont")
         return (self.aile, boy, kalinlik)
+
+    def simge_ciz(self):
+        """Görev çubuğu simgesi: koyu yeşil zeminde beyaz kalp ritmi."""
+        self.simge = tk.PhotoImage(master=self.kok, width=32, height=32)
+        self.simge.put(BANT, to=(0, 0, 32, 32))
+        noktalar = [(2, 18), (9, 18), (12, 13), (16, 27), (20, 5), (23, 18), (30, 18)]
+        for (x1, y1), (x2, y2) in zip(noktalar, noktalar[1:]):
+            adim = max(abs(x2 - x1), abs(y2 - y1))
+            for i in range(adim + 1):
+                x, y = round(x1 + (x2 - x1) * i / adim), round(y1 + (y2 - y1) * i / adim)
+                self.simge.put("#ffffff", to=(x, y, min(32, x + 2), min(32, y + 2)))
+        self.kok.iconphoto(True, self.simge)
 
     def bicimle(self):
         s = ttk.Style(self.kok)

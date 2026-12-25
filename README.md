@@ -4,6 +4,8 @@ Binalardaki cihazlara düzenli ping atan ve hangisinin çalıştığını tek sa
 
 ![Panel](docs/ekran.png)
 
+![Ayarlar](docs/ayarlar.png)
+
 Görüntüdeki cihazlar ve IP adresleri örnektir.
 
 ## Kurulum (Windows)
