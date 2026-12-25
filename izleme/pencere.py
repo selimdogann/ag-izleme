@@ -93,6 +93,8 @@ class Pencere:
                     lightcolor=BANT, darkcolor=BANT)
         s.map("Ana.TButton", background=[("active", "#0a403d")], foreground=[("disabled", BANT_SOLUK)])
         s.configure("TEntry", padding=5, bordercolor="#a9bfbc", lightcolor="#a9bfbc")
+        s.configure("Kucuk.TButton", padding=(8, 3))
+        s.configure("TScrollbar", background="#c4d6d3", troughcolor="#f0f5f4", bordercolor=ZEMIN, arrowcolor=YAZI)
         s.map("TRadiobutton", background=[("active", ZEMIN)])
 
     def temizle(self):
@@ -243,8 +245,12 @@ class Pencere:
         self.baslik["text"] = "IP adreslerini yazın" if ilk else "Cihazlar"
         self.alt["text"] = "IP'si boş kalan birim izlenmez."
 
-        self.kaydirma = tk.Canvas(self.govde, bg=ZEMIN, highlightthickness=0)
-        self.kaydirma.pack(fill="x")
+        cerceve = tk.Frame(self.govde, bg=ZEMIN)
+        cerceve.pack(fill="x")
+        self.kaydirma = tk.Canvas(cerceve, bg=ZEMIN, highlightthickness=0)
+        self.kaydirma.pack(side="left")
+        self.cubuk = ttk.Scrollbar(cerceve, orient="vertical", command=self.kaydirma.yview)
+        self.kaydirma.configure(yscrollcommand=self.cubuk.set)
         self.tablo = tk.Frame(self.kaydirma, bg=ZEMIN)
         self.kaydirma.create_window(0, 0, window=self.tablo, anchor="nw")
         for sutun, metin in enumerate(("Birim", "Cihaz (isteğe bağlı)", "IP adresi")):
@@ -276,12 +282,12 @@ class Pencere:
         for sutun, (alan, deger, en) in enumerate((("bina", bina, 24), ("ad", ad, 16), ("ip", ip, 16))):
             satir[alan] = tk.StringVar(self.kok, value=deger)
             kutu = ttk.Entry(self.tablo, textvariable=satir[alan], width=en, font=self.yazi(11))
-            kutu.grid(row=self.satir_no, column=sutun, padx=(0, 8), pady=3)
+            kutu.grid(row=self.satir_no, column=sutun, padx=(0, 8), pady=2)
             kutu.bind("<FocusIn>", self.gorunur_yap)
             satir[f"{alan}_kutusu"] = kutu
             satir["parcalar"].append(kutu)
-        sil = ttk.Button(self.tablo, text="Sil", width=4, takefocus=False, command=lambda: self.satir_sil(satir))
-        sil.grid(row=self.satir_no, column=3, pady=3)
+        sil = ttk.Button(self.tablo, text="Sil", width=4, style="Kucuk.TButton", takefocus=False, command=lambda: self.satir_sil(satir))
+        sil.grid(row=self.satir_no, column=3, pady=2)
         satir["parcalar"].append(sil)
         self.satirlar.append(satir)
         return satir
@@ -303,6 +309,10 @@ class Pencere:
         en, boy = self.tablo.winfo_reqwidth(), self.tablo.winfo_reqheight()
         en_cok = int(self.kok.winfo_screenheight() * 0.5)
         self.kaydirma.configure(width=en, height=min(boy, en_cok), scrollregion=(0, 0, en, boy))
+        if boy > en_cok:
+            self.cubuk.pack(side="left", fill="y", padx=(8, 0))
+        else:
+            self.cubuk.pack_forget()
 
     def tekerlek(self, olay):
         if self.tablo.winfo_reqheight() > self.kaydirma.winfo_height():

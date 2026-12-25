@@ -111,6 +111,8 @@ class PencereTesti(unittest.TestCase):
         self.assertFalse(self.uygulama.calisiyor)
         self.assertEqual(len(self.p.satirlar), 9)
         self.goruntu("0-ip-girisi")
+        # 768 piksel yüksekliğinde ekranda bile bütün birimler kaydırmadan görünür.
+        self.assertLessEqual(self.p.tablo.winfo_reqheight(), 768 * 0.5)
         self.p.cihazlari_kaydet()
         self.assertIn("En az bir", self.p.hata["text"])
         self.p.satirlar[0]["ip"].set("127.0.0.1")
