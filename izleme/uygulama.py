@@ -7,6 +7,7 @@ import platform
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -16,7 +17,9 @@ from . import gunluk
 from .izleyici import CALISIYOR, CALISMIYOR, IP_YOK, Izleyici, KesintiKaydi
 from .sunucu import sunucu_kur
 
-KLASOR = Path(__file__).resolve().parent.parent
+KAYNAK = Path(__file__).resolve().parent.parent  # Programla gelen dosyalar
+# Kullanıcının dosyaları (cihaz listesi, ayarlar, kayıtlar): exe ise exe'nin yanı.
+KLASOR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else KAYNAK
 
 
 class PortDolu(Exception):
@@ -48,7 +51,7 @@ class Uygulama:
 
     def listeyi_hazirla(self):
         if not self.liste.exists():
-            shutil.copyfile(KLASOR / "cihazlar.ornek.csv", self.liste)
+            shutil.copyfile(KAYNAK / "cihazlar.ornek.csv", self.liste)
 
     def baslat(self, ayar, bildir=lambda olay: None):
         self.durdur()

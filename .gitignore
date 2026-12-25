@@ -3,6 +3,9 @@ cihazlar.csv
 cihazlar.*.csv
 !cihazlar.ornek.csv
 paket/
+build/
+dist/
+*.spec
 *.db
 *.db-journal
 ayarlar.json

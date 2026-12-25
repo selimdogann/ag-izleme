@@ -1,9 +1,11 @@
-"""Taşınacak ZIP'i hazırlar: program ve bu bilgisayardaki cihaz listesi.
+"""Taşınacak ZIP'i hazırlar: hazır exe ve bu bilgisayardaki cihaz listesi.
 
-Çalıştırma: python3 paketle.py
+Çalıştırma: python3 paketle.py EXE_KLASORU
+EXE_KLASORU, GitHub'daki son testin ürettiği "AgIzleme" dosyasının açılmış halidir.
 ZIP gerçek IP adreslerini içerir; paket/ klasörü depoya girmez.
 """
 
+import sys
 import zipfile
 from pathlib import Path
 
@@ -12,20 +14,23 @@ from izleme.cihazlar import coz
 KLASOR = Path(__file__).resolve().parent
 
 
-def paketle(klasor=KLASOR):
-    liste = klasor / "cihazlar.csv"
+def paketle(exe_klasoru, liste, hedef):
+    if not (exe_klasoru / "AgIzleme.exe").is_file():
+        sys.exit(f"{exe_klasoru} içinde AgIzleme.exe yok.")
     cihazlar, uyarilar = coz(liste.read_bytes())
-    dosyalar = [klasor / ad for ad in ("baslat.bat", "README.md", "cihazlar.ornek.csv", "cihazlar.csv")]
-    dosyalar += [d for d in sorted((klasor / "izleme").rglob("*")) if d.is_file() and "__pycache__" not in d.parts and d.name != ".DS_Store"]
-    hedef = klasor / "paket" / "ag-izleme.zip"
     hedef.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(hedef, "w", zipfile.ZIP_DEFLATED) as z:
-        for d in dosyalar:
-            z.write(d, Path("ag-izleme") / d.relative_to(klasor))
-    return hedef, sum(bool(c.ip) for c in cihazlar), uyarilar
+        for d in sorted(exe_klasoru.rglob("*")):
+            if d.is_file():
+                z.write(d, Path("AgIzleme") / d.relative_to(exe_klasoru))
+        z.write(liste, "AgIzleme/cihazlar.csv")
+    return sum(bool(c.ip) for c in cihazlar), uyarilar
 
 
 if __name__ == "__main__":
-    yol, sayi, uyarilar = paketle()
-    print(f"{yol}\n{sayi} cihazın IP adresi içinde. Yalnız güvendiğiniz kişilerle paylaşın.")
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    hedef = KLASOR / "paket" / "AgIzleme.zip"
+    sayi, uyarilar = paketle(Path(sys.argv[1]), KLASOR / "cihazlar.csv", hedef)
+    print(f"{hedef}\n{sayi} cihazın IP adresi içinde. Yalnız güvendiğiniz kişilerle paylaşın.")
     print(*uyarilar, sep="\n")

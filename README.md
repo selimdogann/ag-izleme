@@ -10,14 +10,18 @@ Görüntüdeki cihazlar ve IP adresleri örnektir.
 
 ## Kurulum (Windows)
 
-1. [Python](https://www.python.org/downloads/) 3.9 veya üstünü kurun. Başka paket gerekmez.
-2. `baslat.bat` dosyasına çift tıklayın ve ayarları seçip **Başlat**'a basın. Panel kendi penceresinde açılır.
+Python gerekmez.
+
+1. Hazır ZIP'i bir klasöre çıkarın ve `AgIzleme.exe` dosyasına çift tıklayın.
+2. Ayarları seçip **Başlat**'a basın. Panel kendi penceresinde açılır.
 3. Yeni birim eklemek için **Cihazlar** düğmesini kullanın.
 4. Departman bağlantısını **Kopyala** ile alıp diğer bilgisayarlarda açın.
 
+Exe'yi klasöründen ayırmayın; yanındaki `_internal` klasörü ve `cihazlar.csv` ile birlikte çalışır.
+
 Diğer bilgisayarlar sayfayı açamıyorsa Windows Güvenlik Duvarı'nda 8080 portuna izin verilmesi gerekir.
 
-macOS ve Linux: `python3 -m izleme`. Pencere kitaplığı yoksa aynı sorular komut satırında sorulur.
+Kaynak koddan çalıştırmak için Python 3.9 veya üstü gerekir. Windows'ta `baslat.bat`, macOS ve Linux'ta `python3 -m izleme`. Pencere kitaplığı yoksa aynı sorular komut satırında sorulur.
 
 ## Ayarlar
 
@@ -37,7 +41,7 @@ Bildirimler yalnız programın çalıştığı bilgisayarda çıkar.
 
 ## Hazır paket
 
-`python3 paketle.py`, programı bu bilgisayardaki cihaz listesiyle birlikte `paket/ag-izleme.zip` dosyasına koyar. Paket gerçek IP adreslerini içerir, depoya girmez.
+GitHub Actions her değişiklikte exe'yi üretip Python'suz ortamda dener ve `AgIzleme` adıyla saklar. `python3 paketle.py EXE_KLASORU`, bu exe'yi bilgisayardaki cihaz listesiyle birlikte `paket/AgIzleme.zip` dosyasına koyar. Paket gerçek IP adreslerini içerir, depoya girmez.
 
 ## Cihaz listesi
 
