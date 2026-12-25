@@ -93,6 +93,43 @@ class AyarTesti(unittest.TestCase):
         p.kok.update()
         self.assertEqual(str(p.kok.focus_get()), str(p.satirlar[1]["ip_kutusu"]))
 
+    def test_cihaz_sutunu_gerekince_gorunur(self):
+        p = self.p
+        self.assertFalse(p.satirlar[0]["ad_kutusu"].winfo_ismapped() or p.cihaz_sutunu)
+        satir = p.satir_ekle("acil ", "", "192.0.2.8")
+        p.cihaz_sutununa_bak()
+        p.kok.update()
+        self.assertTrue(p.cihaz_sutunu and satir["ad_kutusu"].winfo_ismapped() and p.cihaz_basligi.winfo_ismapped())
+        goruntu(p.kok, "6-cihaz-sutunu")
+
+    def test_yedekten_geri_don(self):
+        p = self.p
+        p.satirlar[0]["ip"].set("127.0.0.1")
+        self.assertTrue(p.kaydet())
+        for i, aralik in enumerate(range(20, 31)):
+            p.alanlar["aralik"].set(str(aralik))
+            p.satirlar[i % 4]["ip"].set(f"192.0.2.{i + 1}")
+            self.assertTrue(p.kaydet(), p.mesaj["text"])
+        p.sekmeler.select(p.yedekler)
+        goruntu(p.kok, "7-yedekler")
+        self.assertLessEqual(p.kok.winfo_reqheight() + 90, 768)
+        yedekler = config.yedekler(p.yol)
+        self.assertEqual(len(yedekler), 10)
+
+        with mock.patch.object(ayar_penceresi.messagebox, "askokcancel", return_value=False):
+            p.geri_yukle(*yedekler[-1])
+        self.assertEqual(p.alanlar["aralik"].get(), "30")
+        with mock.patch.object(ayar_penceresi.messagebox, "askokcancel", return_value=True):
+            p.geri_yukle(*yedekler[-1])
+        self.assertEqual(p.alanlar["aralik"].get(), "20")
+        self.assertEqual(config.oku(p.yol).ayar["aralik"], 20)
+        self.assertEqual(config.oku(config.yedekler(p.yol)[0][1]).ayar["aralik"], 30)  # Geri yükleme de geri alınır
+        self.assertEqual(p.girilen(), p.kayitli)
+        goruntu(p.kok, "8-geri-yuklendi")
+        p.yol.unlink()  # config.ini silinse de yedekten dönülür
+        self.ac()
+        self.assertGreater(len(self.p.yedekler.winfo_children()), 10)
+
     def test_yazma_izni_yoksa_soylenir(self):
         self.p.satirlar[0]["ip"].set("127.0.0.1")
         with mock.patch.object(config, "yaz", side_effect=PermissionError(13, "yok")):

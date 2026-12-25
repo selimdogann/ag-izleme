@@ -6,11 +6,13 @@ import json
 import os
 import shutil
 import time
+from datetime import datetime
 from typing import NamedTuple
 
 from .cihazlar import Cihaz, coz, ip_mi, metne_cevir
 
 DOSYA = "config.ini"
+YEDEK_KLASORU, YEDEK_ADI, YEDEK_SAYISI = "yedekler", "%Y-%m-%d %H-%M-%S-%f", 10
 BIRIMLER = ["Sunucu", "Acil", "Yeni Poliklinik A Blok", "Yeni Poliklinik B Blok", "Ameliyathane",
             "Eski Poliklinik", "Eğitim Bloğu", "Morfoloji", "Dekanlık"]
 
@@ -19,6 +21,7 @@ class Soru(NamedTuple):
     ad: str
     anahtar: str         # config.ini içindeki adı
     metin: str
+    kisa: str            # Yedek listesindeki kısa adı
     varsayilan: object   # Sayı ise sayı sorulur, True/False ise Evet/Hayır
     birim: str = ""
     en_az: int = 0
@@ -26,13 +29,13 @@ class Soru(NamedTuple):
 
 
 SORULAR = [
-    Soru("aralik", "ping_araligi_saniye", "Kaç saniyede bir ping atılsın", 15, "saniye", 5, 3600),
-    Soru("cevapsiz", "ariza_icin_cevapsiz_ping", "Kaç cevapsız ping arıza sayılsın", 3, "ping", 1, 100),
-    Soru("esik_dk", "bildirim_esigi_dakika", "Arıza kaç dakika sürünce haber verilsin", 2, "dakika", 0, 1440),
-    Soru("popup", "popup_bildirimi", "Pop-up bildirimleri", True),
-    Soru("ses", "sesli_uyari", "Sesli uyarı", True),
-    Soru("duzelince", "duzelince_haber_ver", "Cihaz düzelince haber ver", True),
-    Soru("log_mb", "log_siniri_megabayt", "Log dosyası sınırı", 10, "megabayt", 1, 1000),
+    Soru("aralik", "ping_araligi_saniye", "Kaç saniyede bir ping atılsın", "ping aralığı", 15, "saniye", 5, 3600),
+    Soru("cevapsiz", "ariza_icin_cevapsiz_ping", "Kaç cevapsız ping arıza sayılsın", "cevapsız ping sayısı", 3, "ping", 1, 100),
+    Soru("esik_dk", "bildirim_esigi_dakika", "Arıza kaç dakika sürünce haber verilsin", "haber verme süresi", 2, "dakika", 0, 1440),
+    Soru("popup", "popup_bildirimi", "Pop-up bildirimleri", "pop-up", True),
+    Soru("ses", "sesli_uyari", "Sesli uyarı", "ses", True),
+    Soru("duzelince", "duzelince_haber_ver", "Cihaz düzelince haber ver", "düzelme haberi", True),
+    Soru("log_mb", "log_siniri_megabayt", "Log dosyası sınırı", "log sınırı", 10, "megabayt", 1, 1000),
 ]
 VARSAYILAN = {s.ad: s.varsayilan for s in SORULAR}
 
@@ -122,11 +125,17 @@ def metne_dok(ayar, cihazlar):
 
 
 def yaz(yol, ayar, cihazlar):
-    """Dosyayı tek hamlede değiştirir. Bir önceki hali config.yedek.ini olarak kalır."""
-    gecici = yol.with_name("config.gecici.ini")
-    gecici.write_bytes(metne_dok(ayar, cihazlar).encode("utf-8-sig"))
+    _degistir(yol, metne_dok(ayar, cihazlar).encode("utf-8-sig"))
+
+
+def _degistir(yol, ham):
+    """Dosyayı tek hamlede değiştirir, önceki halini yedekler."""
     if yol.exists():
-        shutil.copyfile(yol, yol.with_name("config.yedek.ini"))
+        if yol.read_bytes() == ham:
+            return
+        yedekle(yol)
+    gecici = yol.with_name("config.gecici.ini")
+    gecici.write_bytes(ham)
     for deneme in range(20):
         try:
             os.replace(gecici, yol)
@@ -135,6 +144,46 @@ def yaz(yol, ayar, cihazlar):
             if deneme == 19:
                 raise
             time.sleep(0.1)
+
+
+# --- Yedekler ---
+
+def yedekler(yol):
+    """[(kaydedildiği zaman, dosya)], yeniden eskiye."""
+    liste = []
+    for dosya in yol.with_name(YEDEK_KLASORU).glob("*.ini"):
+        try:
+            liste.append((datetime.strptime(dosya.stem, YEDEK_ADI), dosya))
+        except ValueError:
+            continue  # Klasöre elle konmuş başka bir dosya
+    return sorted(liste, reverse=True)
+
+
+def yedekle(yol):
+    """Şimdiki dosyayı kaydedildiği zamanın adıyla saklar, en yeni YEDEK_SAYISI tanesini tutar."""
+    zaman = datetime.fromtimestamp(yol.stat().st_mtime)
+    klasor = yol.with_name(YEDEK_KLASORU)
+    klasor.mkdir(exist_ok=True)
+    shutil.copyfile(yol, klasor / f"{zaman.strftime(YEDEK_ADI)}.ini")
+    for _, eski in yedekler(yol)[YEDEK_SAYISI:]:
+        eski.unlink()
+
+
+def geri_yukle(yol, yedek):
+    """Yedeği geçerli ayar yapar. O anki ayar da yedeklenir, böylece bu işlem de geri alınabilir."""
+    _degistir(yol, yedek.read_bytes())
+
+
+def farklar(eski, simdi):
+    """İki config arasında değişen birimlerin ve ayarların adları."""
+    def birimler(c):
+        sonuc = {}
+        for x in c.cihazlar:
+            sonuc.setdefault(x.bina, []).append(x[1:])
+        return sonuc
+    a, b = birimler(eski), birimler(simdi)
+    return ([ad for ad in dict.fromkeys([*b, *a]) if a.get(ad) != b.get(ad)]
+            + [s.kisa for s in SORULAR if eski.ayar[s.ad] != simdi.ayar[s.ad]])
 
 
 def baslangic(klasor):

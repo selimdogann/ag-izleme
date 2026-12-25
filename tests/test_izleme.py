@@ -82,7 +82,34 @@ class ConfigTesti(unittest.TestCase):
         config.yaz(self.yol, config.VARSAYILAN, liste[:1])
         config.yaz(self.yol, ayar, liste)
         self.assertEqual(config.oku(self.yol), (ayar, liste, []))
-        self.assertEqual(config.oku(self.klasor / "config.yedek.ini").cihazlar, liste[:1])
+        self.assertEqual([config.oku(d).cihazlar for _, d in config.yedekler(self.yol)], [liste[:1]])
+
+    def test_yedekler(self):
+        def kaydet(aralik):
+            time.sleep(0.02)  # Yedeğin adı kayıt zamanıdır
+            config.yaz(self.yol, {**config.VARSAYILAN, "aralik": aralik}, [Cihaz("Acil", "", "192.0.2.5")])
+
+        araliklar = lambda: [config.oku(d).ayar["aralik"] for _, d in config.yedekler(self.yol)]
+        self.assertEqual(araliklar(), [])
+        kaydet(20)
+        kaydet(20)  # Değişmeyen kayıt yedek listesini doldurmaz
+        self.assertEqual(araliklar(), [])
+        (self.klasor / config.YEDEK_KLASORU).mkdir()
+        (self.klasor / config.YEDEK_KLASORU / "notum.ini").touch()
+        for i in range(21, 34):
+            kaydet(i)
+        self.assertEqual(araliklar(), list(range(32, 22, -1)))
+        self.assertTrue((self.klasor / config.YEDEK_KLASORU / "notum.ini").exists())
+
+        config.geri_yukle(self.yol, config.yedekler(self.yol)[-1][1])  # En eskisi, geri yüklerken listeden düşer
+        self.assertEqual(config.oku(self.yol).ayar["aralik"], 23)
+        self.assertEqual(araliklar(), list(range(33, 23, -1)))
+
+    def test_farklar(self):
+        a = config.cozumle("[Cihazlar]\nAcil;;192.0.2.5\nMorfoloji;;192.0.2.6\nEski;;".encode())
+        b = config.cozumle("[Ayarlar]\nsesli_uyari=hayır\n[Cihazlar]\nMorfoloji;;192.0.2.6\nAcil;;192.0.2.7\nYeni;;".encode())
+        self.assertEqual(config.farklar(a, b), ["Acil", "Yeni", "Eski", "ses"])
+        self.assertEqual(config.farklar(a, a), [])
 
     def test_elle_yazilmis_dosya(self):
         metin = "[Ayarlar]\nping_araligi_saniye=20\nsesli_uyari = HAYIR\n[Cihazlar]\nEğitim Bloğu ; 192.0.2.5\nAcil;;192.0.2.6 ; hayır\n"

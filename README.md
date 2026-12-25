@@ -23,6 +23,8 @@ Python ya da başka bir program kurmak gerekmez. 64 bit Windows 10 ve 11 içindi
 1. Klasördeki `AgIzleme.exe` dosyasını açın.
 2. Sağ üstteki **Masaüstüne ekle** düğmesine basın. Sonraki açılışlar masaüstünden yapılır.
 
+Yanlış bir ayar kaydedilirse `Ayarlar.exe` içindeki **Yedekler** sekmesinden önceki 10 kayda tek tuşla dönülür.
+
 Ayar sonradan değişirse açık ekranlar birkaç saniyede kendiliğinden güncellenir. Ortak klasör yoksa klasör birimin bilgisayarına da kopyalanabilir; o zaman değişen `config.ini` yeniden dağıtılmalıdır.
 
 | Dosya | Kim kullanır |
@@ -30,12 +32,14 @@ Ayar sonradan değişirse açık ekranlar birkaç saniyede kendiliğinden günce
 | `AgIzleme.exe` | Birim: yalnız ekranı gösterir |
 | `Ayarlar.exe` | Bilgi İşlem: birimleri ve ayarları değiştirir |
 | `config.ini` | Bütün ayarlar; ilk kayıtta oluşur, Not Defteri ile de açılır |
+| `yedekler` | Önceki ayarlar; kendiliğinden oluşur |
 
 ## Ayarlar
 
 | Ayar | Varsayılan |
 | --- | --- |
 | Birim izlensin mi, adı ve IP adresi | 9 birim hazır gelir, IP'ler boştur |
+| Cihaz adı | Aynı birim ikinci kez eklenince görünür |
 | Kaç saniyede bir ping atılsın | 15 |
 | Kaç cevapsız ping arıza sayılsın | 3 |
 | Arıza kaç dakika sürünce haber verilsin | 2 |
