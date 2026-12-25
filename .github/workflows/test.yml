@@ -41,11 +41,12 @@ jobs:
         run: |
           Set-Content ekran.py "from izleme.ekran import calistir`ncalistir()"
           Set-Content ayarlar.py "from izleme.ayar_penceresi import calistir`ncalistir()"
-          $ortak = '--noconfirm','--log-level','WARN','--onefile','--windowed','--icon','izleme/simge.ico','--distpath','dist/AgIzleme'
-          py -3 -m PyInstaller @ortak --name AgIzleme --add-data "izleme/web;izleme/web" ekran.py
-          if ($LASTEXITCODE) { exit 1 }
-          py -3 -m PyInstaller @ortak --name Ayarlar ayarlar.py
-          if ($LASTEXITCODE) { exit 1 }
+          $ortak = '-m','PyInstaller','--noconfirm','--log-level','WARN','--onefile','--windowed','--icon','izleme/simge.ico','--distpath','dist/AgIzleme'
+          $isler = @(
+            Start-Process py -PassThru -NoNewWindow -ArgumentList (@('-3') + $ortak + '--workpath','build/1','--name','AgIzleme','--add-data','izleme/web;izleme/web','ekran.py')
+            Start-Process py -PassThru -NoNewWindow -ArgumentList (@('-3') + $ortak + '--workpath','build/2','--name','Ayarlar','ayarlar.py')
+          )
+          $isler | ForEach-Object { $null = $_.Handle; $_.WaitForExit(); if ($_.ExitCode) { exit 1 } }
           mkdir ekran | Out-Null
       - uses: actions/upload-artifact@v4
         with:

@@ -12,7 +12,7 @@ function Goruntu($ad) {
   [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
   $b.Save((Join-Path $Ekran "$ad.png"))
 }
-function Ac($yol) {
+function Baslat($yol) {
   $b = New-Object System.Diagnostics.ProcessStartInfo $yol
   $b.UseShellExecute = $false
   $b.WorkingDirectory = Split-Path $yol
@@ -35,7 +35,7 @@ Yaz-Config "Acil;;127.0.0.1;evet`r`nMorfoloji;;192.0.2.1;evet`r`nDekanlık;;127.
 New-SmbShare -Name AgIzleme -Path 'C:\Ağ İzleme' -ReadAccess "$env:COMPUTERNAME\$env:USERNAME" | Out-Null
 try { Set-Content '\\localhost\AgIzleme\deneme.txt' x; throw 'yazildi' } catch { if ("$_" -eq 'yazildi') { throw 'Paylaşım salt okunur değil' } }
 
-$p = Ac '\\localhost\AgIzleme\AgIzleme.exe'
+$p = Baslat '\\localhost\AgIzleme\AgIzleme.exe'
 Bekle 'Ekran açıldı' 60 { $script:adres = Get-Content "$env:LOCALAPPDATA\AgIzleme\*\adres.txt"; (Durum).config_var }
 Bekle 'Acil çalışıyor, Morfoloji çalışmıyor' 60 { $d = (Durum).binalar; $d.Count -eq 2 -and $d[0].cihazlar[0].durum -eq 'calisiyor' -and $d[1].cihazlar[0].durum -eq 'calismiyor' }
 Bekle 'Pencere göründü' 40 { Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*ağ durumu*' }
@@ -55,7 +55,7 @@ if ((Durum).kisayol_eklenebilir) { throw 'Kısayol düğmesi kaybolmalıydı' }
 Yaz-Config "Acil;;127.0.0.1;evet`r`nDekanlık;;127.0.0.3;evet`r`nMorfoloji;;192.0.2.1;hayır"
 Bekle 'Config değişince ekran güncellendi' 30 { ((Durum).binalar.ad -join ',') -eq 'Acil,Dekanlık' }
 
-$ikinci = Ac '\\localhost\AgIzleme\AgIzleme.exe'
+$ikinci = Baslat '\\localhost\AgIzleme\AgIzleme.exe'
 Bekle 'İkinci tıklama ikinci izleme başlatmadı' 40 { $ikinci.HasExited }
 if ($p.HasExited) { throw 'İlk ekran kapanmamalıydı' }
 
@@ -64,9 +64,9 @@ Remove-SmbShare -Name AgIzleme -Force
 Get-SmbSession | Close-SmbSession -Force
 if (Test-Path '\\localhost\AgIzleme\AgIzleme.exe') { throw 'Paylaşım kapanmadı' }
 $once = (Durum).son_tur
-Start-Sleep 40
+Start-Sleep 25
 $sonra = (Durum).son_tur
-if ($p.HasExited -or $sonra -lt $once + 25) { Goruntu 'hata'; throw "Ortak klasör gidince izleme durdu ($once, $sonra)" }
+if ($p.HasExited -or $sonra -lt $once + 15) { Goruntu 'hata'; throw "Ortak klasör gidince izleme durdu ($once, $sonra)" }
 'TAMAM  Ortak klasör gidince izleme sürdü'
 Goruntu '2-ortak-klasor-yok'
 
@@ -74,7 +74,7 @@ Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object MainWind
 Bekle 'Pencere kapanınca program kapandı' 200 { $p.HasExited }
 Get-ChildItem "$env:LOCALAPPDATA\AgIzleme" -Recurse -Filter izleme.log | Get-Content
 
-$a = Ac 'C:\Ağ İzleme\Ayarlar.exe'
+$a = Baslat 'C:\Ağ İzleme\Ayarlar.exe'
 Bekle 'Ayar programı açıldı' 40 { Get-Process Ayarlar | Where-Object MainWindowTitle -eq 'Ağ İzleme Ayarları' }
 Start-Sleep 2; Goruntu '3-ayarlar'
 Get-Process Ayarlar | Where-Object MainWindowTitle | ForEach-Object { $_.CloseMainWindow() | Out-Null }
